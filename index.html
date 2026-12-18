@@ -326,25 +326,146 @@ return{root,turretGroup,barrelGroup,wheels,trackMeshes,recoil:0,hpBar,hpFill:fil
 
 // ===== МОДЕЛЬ ИЗ ВНЕШНЕГО TANK.GLB =====
 let GLB_TEMPLATE=null;
-function buildGLBTankModel(cfg,team,isPlayer){
-const root=new THREE.Group();
-const clone=GLB_TEMPLATE.clone(true);
-clone.traverse(o=>{
-if(o.isMesh){
-o.castShadow=true;o.receiveShadow=true;
-if(o.material){
-o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();
-const mats=Array.isArray(o.material)?o.material:[o.material];
-mats.forEach(m=>{
-if(m.color){
-if(isPlayer)m.color.lerp(new THREE.Color(0x3b82f6),0.18);
-else if(team==='red')m.color.lerp(new THREE.Color(0xb91c1c),0.28);
-}
-});
-}
-}
-});
+function buildGLBTankModel(cfg, team, isPlayer){
+  const root = new THREE.Group();
+  const holder = new THREE.Group();
+  root.add(holder);
 
+  const clone = GLB_TEMPLATE.clone(true);
+  holder.add(clone);
+
+  // 1. Нормализация: поворачиваем вдоль Z (вперёд) и масштабируем
+  clone.updateMatrixWorld(true);
+  let box = new THREE.Box3().setFromObject(clone);
+  let size = new THREE.Vector3(), center = new THREE.Vector3();
+  box.getSize(size); box.getCenter(center);
+
+  if (size.x > size.z * 1.15) {
+    clone.rotation.y -= Math.PI / 2;
+  }
+  clone.updateMatrixWorld(true);
+
+  box.setFromObject(clone); box.getSize(size); box.getCenter(center);
+  const scale = 6.4 / Math.max(size.x, size.z, 0.1);
+  clone.scale.multiplyScalar(scale);
+  clone.updateMatrixWorld(true);
+
+  box.setFromObject(clone); box.getSize(size); box.getCenter(center);
+  clone.position.x -= center.x;
+  clone.position.z -= center.z;
+  clone.position.y -= box.min.y;
+  root.updateMatrixWorld(true);
+
+  // 2. Тени и цвет команды
+  clone.traverse(o => {
+    if (o.isMesh) {
+      o.castShadow = true; o.receiveShadow = true;
+      if (o.material) {
+        o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone();
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach(m => {
+          if (m.color) {
+            if (isPlayer) m.color.lerp(new THREE.Color(0x3b82f6), 0.15);
+            else if (team === 'red') m.color.lerp(new THREE.Color(0xb91c1c), 0.25);
+          }
+        });
+      }
+    }
+  });
+
+  // 3. Поиск башни: по имени или автоматически по верхним мешам
+  root.updateMatrixWorld(true);
+  const turretPivot = new THREE.Group();
+  let turretFound = false;
+  let allMeshes = [];
+  let namedTurret = null, namedBarrel = null;
+
+  clone.traverse(o => {
+    const nm = (o.name || '').toLowerCase();
+    if (!namedTurret && /turret|башн|tower/i.test(nm)) namedTurret = o;
+    if (!namedBarrel && /barrel|cannon|gun|ствол|оруж/i.test(nm)) namedBarrel = o;
+    if (o.isMesh) allMeshes.push(o);
+  });
+
+  let turretMeshes = [];
+
+  // Вариант А: нашли по имени
+  if (namedTurret && namedTurret !== clone) {
+    namedTurret.traverse(o => { if (o.isMesh) turretMeshes.push(o); });
+    turretFound = turretMeshes.length > 0;
+  }
+
+  // Вариант Б: ищем по геометрии (верхняя центральная часть, меньше корпуса)
+  if (!turretFound && allMeshes.length > 1) {
+    let hullMesh = allMeshes[0], maxArea = 0;
+    allMeshes.forEach(m => {
+      const b = new THREE.Box3().setFromObject(m);
+      const s = new THREE.Vector3(); b.getSize(s);
+      const area = s.x * s.z;
+      if (area > maxArea) { maxArea = area; hullMesh = m; }
+    });
+
+    const totalBox = new THREE.Box3().setFromObject(clone);
+    const totalSize = new THREE.Vector3(); totalBox.getSize(totalSize);
+    const totalCenter = new THREE.Vector3(); totalBox.getCenter(totalCenter);
+    const H = totalSize.y;
+    const L = Math.max(totalSize.x, totalSize.z);
+
+    allMeshes.forEach(m => {
+      if (m === hullMesh) return;
+      const b = new THREE.Box3().setFromObject(m);
+      const c = new THREE.Vector3(); b.getCenter(c);
+      const s = new THREE.Vector3(); b.getSize(s);
+      const relY = (c.y - totalBox.min.y) / H;
+      const distC = Math.hypot(c.x - totalCenter.x, c.z - totalCenter.z);
+      const maxDim = Math.max(s.x, s.z);
+      if (relY > 0.40 && maxDim < L * 0.75 && distC < L * 0.30) {
+        turretMeshes.push(m);
+      }
+    });
+    turretFound = turretMeshes.length > 0;
+  }
+
+  // Переносим меши башни в pivot ровно по центру башни
+  if (turretFound) {
+    const tb = new THREE.Box3();
+    turretMeshes.forEach(m => tb.expandByObject(m));
+    const tc = new THREE.Vector3(); tb.getCenter(tc);
+
+    turretPivot.position.set(tc.x, 0, tc.z);
+    root.add(turretPivot);
+    root.updateMatrixWorld(true);
+
+    turretMeshes.forEach(m => {
+      turretPivot.attach(m); // сохраняет позицию, но теперь вращается вокруг центра башни
+    });
+  } else {
+    console.warn('[GLB] Башня не найдена как отдельный объект! Модель tank.glb склеена в один меш.');
+  }
+
+  // Кружок команды под танком
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(1.55, 1.85, 24),
+    new THREE.MeshBasicMaterial({ color: isPlayer ? 0x3b82f6 : 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.06;
+  root.add(ring);
+
+  // HP-бар (виден только в засвете)
+  const hpBar = new THREE.Group();
+  const bg = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.32), new THREE.MeshBasicMaterial({ color: 0, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }));
+  const fill = new THREE.Mesh(new THREE.PlaneGeometry(3.05, 0.22), new THREE.MeshBasicMaterial({ color: 0x2ecc71, side: THREE.DoubleSide }));
+  fill.position.z = 0.01; hpBar.add(bg, fill);
+  hpBar.position.y = box.max.y + 2.0; hpBar.visible = false;
+  root.add(hpBar);
+
+  return {
+    root, turretGroup: turretPivot, barrelGroup: null,
+    wheels: [], trackMeshes: [], recoil: 0,
+    hpBar, hpFill: fill, isGLB: true, turretFound
+  };
+}
 // Нормализация масштаба и положения
 clone.updateMatrixWorld(true);
 let box=new THREE.Box3().setFromObject(clone);
@@ -551,20 +672,20 @@ Effects.particles.push({mesh:p,vel:new THREE.Vector3((Math.random()-.5)*1.5,1.2+
 }
 }}
 function systemTurret(dt,w){
-for(const id of w.query('tank','weapon')){
-const tk=w.getComponent(id,'tank');if(!tk.alive)continue;
-const wp=w.getComponent(id,'weapon'),t=w.getComponent(id,'transform');
-const diff=Utils.angleDiff(wp.turretAngle,wp.desiredTurretAngle),step=wp.turretTraverseSpeed*dt;
-if(Math.abs(diff)<=step)wp.turretAngle=wp.desiredTurretAngle;else wp.turretAngle+=Math.sign(diff)*step;
-wp.turretAngle=((wp.turretAngle+Math.PI)%(Math.PI*2))-Math.PI;
-if(tk.model.turretGroup){
-if(tk.model.isGLB){
-tk.model.turretGroup.rotation.y=t.angle-wp.turretAngle;
-}else{
-tk.model.turretGroup.rotation.y=t.angle-wp.turretAngle;
-}
-}
-}}
+  for(const id of w.query('tank','weapon')){
+    const tk=w.getComponent(id,'tank'); if(!tk.alive)continue;
+    const wp=w.getComponent(id,'weapon'), t=w.getComponent(id,'transform');
+    const diff=Utils.angleDiff(wp.turretAngle,wp.desiredTurretAngle);
+    const step=wp.turretTraverseSpeed*dt;
+    if(Math.abs(diff)<=step) wp.turretAngle=wp.desiredTurretAngle;
+    else wp.turretAngle+=Math.sign(diff)*step;
+    wp.turretAngle=((wp.turretAngle+Math.PI)%(Math.PI*2))-Math.PI;
+
+    if(tk.model.turretGroup){
+      tk.model.turretGroup.rotation.y = t.angle - wp.turretAngle;
+    }
+  }
+}}}
 function systemReload(dt,w){for(const id of w.query('weapon')){const wp=w.getComponent(id,'weapon');if(wp.reload>0)wp.reload=Math.max(0,wp.reload-dt)}}
 function systemDeathCheck(dt,w){
 for(const id of w.query('tank','hp')){
