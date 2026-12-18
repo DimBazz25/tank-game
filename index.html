@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Танковый бой 3D — Детализированные модели</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none;font-family:'Segoe UI',Arial,sans-serif;color:#fff}
+canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+#playerInfo{position:absolute;top:12px;left:12px;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.15);border-radius:6px;padding:10px 14px;min-width:250px;font-size:12px}
+.statRow{display:flex;justify-content:space-between;margin-bottom:4px}
+.label{color:#aaa;font-size:10px;text-transform:uppercase}
+.barOuter{width:100%;height:14px;background:rgba(0,0,0,.6);border:1px solid #000;border-radius:3px;overflow:hidden;margin:3px 0 8px;position:relative}
+.barInner{height:100%;transition:width .12s linear}
+.barHp{background:linear-gradient(180deg,#c0392b,#8b0000)}
+.barReload{background:linear-gradient(180deg,#3498db,#1a5276)}
+.barText{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;text-shadow:1px 1px 2px #000}
+#scorePanel{position:absolute;top:12px;right:12px;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.15);border-radius:6px;padding:10px 14px;min-width:165px;text-align:right;font-size:13px}
+#scorePanel .big{font-size:22px;color:#ffd700;font-weight:700}
+#scorePanel .small{color:#aaa;font-size:11px;margin-top:3px}
+#economyPanel{position:absolute;bottom:12px;left:12px;background:rgba(0,0,0,.8);border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:10px 12px;min-width:190px;pointer-events:auto}
+.ecoRow{display:flex;justify-content:space-between;margin-bottom:4px;font-size:13px}
+.ecoVal{font-weight:bold;color:#ffd700}
+#btnGarage,#btnUpgrade,#btnLeaderboard{width:100%;margin-top:6px;padding:7px;background:linear-gradient(180deg,#27ae60,#1e8449);border:none;border-radius:4px;color:#fff;font-weight:bold;cursor:pointer;font-family:inherit;font-size:12px}
+#btnUpgrade{background:linear-gradient(180deg,#e67e22,#d35400)}
+#btnLeaderboard{background:linear-gradient(180deg,#3498db,#2980b9)}
+#rewardsList{position:absolute;top:45%;right:20px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}
+.reward-item{font-size:18px;font-weight:bold;text-shadow:2px 2px 4px #000;animation:floatUp 2s forwards}
+.reward-credits{color:#ffd700}.reward-xp{color:#a29bfe}
+@keyframes floatUp{0%{opacity:0;transform:translateY(20px) scale(.8)}15%{opacity:1;transform:translateY(0) scale(1.1)}100%{opacity:0;transform:translateY(-40px) scale(1)}}
+#upgradeMenu,#leaderboardModal,#garageModal{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;flex-direction:column;justify-content:center;align-items:center;z-index:50;pointer-events:auto;padding:20px;overflow-y:auto}
+#upgradeMenu.show,#leaderboardModal.show,#garageModal.show{display:flex}
+h2{font-size:28px;margin-bottom:16px;color:#f1c40f;text-align:center}
+.upg-card{display:flex;justify-content:space-between;align-items:center;width:420px;max-width:95vw;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);padding:12px 16px;margin-bottom:10px;border-radius:8px}
+.upg-info{flex:1;padding-right:10px}.upg-name{font-size:16px;font-weight:bold}.upg-desc{font-size:12px;color:#aaa;margin-top:2px}
+.upg-cost{font-size:14px;font-weight:bold;color:#ffd700;margin-right:12px;white-space:nowrap}
+.upg-btn{padding:8px 14px;background:#2ecc71;border:none;border-radius:4px;color:#fff;font-weight:bold;cursor:pointer;font-family:inherit}
+.upg-btn:disabled{background:#555;color:#888;cursor:not-allowed}
+.close-btn{margin-top:14px;padding:10px 34px;background:#e74c3c;border:none;border-radius:6px;color:#fff;font-size:15px;font-weight:bold;cursor:pointer;font-family:inherit}
+.lb-table{width:500px;max-width:95vw;border-collapse:collapse;margin-bottom:14px;background:rgba(255,255,255,.05);border-radius:8px;overflow:hidden}
+.lb-table th,.lb-table td{padding:8px 10px;text-align:left;border-bottom:1px solid rgba(255,255,255,.08);font-size:13px}
+.lb-table th{background:rgba(0,0,0,.5);color:#aaa;font-size:11px;text-transform:uppercase}
+.gold{color:#ffd700;font-weight:bold}.silver{color:#bdc3c7;font-weight:bold}.bronze{color:#d35400;font-weight:bold}
+#garageGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px;width:100%;max-width:1050px;margin-bottom:10px}
+.tankCard{background:rgba(255,255,255,.06);border:2px solid rgba(255,255,255,.15);border-radius:8px;padding:10px;text-align:center}
+.tankCard.owned{border-color:#2ecc71}.tankCard.selected{border-color:#f1c40f;box-shadow:0 0 12px rgba(241,196,15,.5)}
+.tankCard h3{font-size:15px;margin-bottom:2px}.tankCard .cls{font-size:11px;color:#aaa;margin-bottom:4px}
+.tankStats{font-size:11px;color:#ccc;text-align:left;line-height:1.45;margin:6px 0}
+.tankPrice{font-size:13px;font-weight:bold;color:#ffd700;margin:5px 0}
+#ammoPanel{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:8px;pointer-events:auto}
+.ammoBtn{background:rgba(0,0,0,.72);border:2px solid #555;border-radius:4px;padding:7px 12px;color:#ccc;font-family:inherit;font-size:12px;cursor:pointer;min-width:80px;text-align:center}
+.ammoBtn.active{border-color:#f1c40f;background:rgba(241,196,15,.15);color:#f1c40f}
+.ammoBtn .sub{display:block;font-size:10px;color:#888;margin-top:2px}
+#crosshair{position:absolute;top:50%;left:50%;width:40px;height:40px;margin:-20px 0 0 -20px;pointer-events:none;transition:transform .15s}
+#crosshair.sniper{transform:scale(1.35)}
+#crosshair::before,#crosshair::after{content:'';position:absolute;background:rgba(255,255,255,.85)}
+#crosshair::before{left:19px;top:0;width:2px;height:40px}
+#crosshair::after{top:19px;left:0;height:2px;width:40px}
+#crosshair .dot{position:absolute;top:50%;left:50%;width:4px;height:4px;margin:-2px 0 0 -2px;background:#f44;border-radius:50%}
+#battleLog{position:absolute;bottom:90px;left:50%;transform:translateX(-50%);width:540px;max-width:90vw;text-align:center;font-size:13px;line-height:1.5;pointer-events:none}
+#battleLog .entry{animation:logFade 3s forwards;text-shadow:1px 1px 3px #000}
+@keyframes logFade{0%{opacity:0;transform:translateY(6px)}15%{opacity:1;transform:translateY(0)}80%{opacity:1}100%{opacity:0}}
+.log-ricochet{color:#e67e22}.log-pen{color:#2ecc71}.log-nonpen{color:#e74c3c}.log-kill{color:#f1c40f;font-weight:700}
+#centerMsg{position:absolute;top:32%;left:50%;transform:translate(-50%,-50%);font-size:40px;font-weight:800;letter-spacing:2px;text-shadow:3px 3px 10px #000;opacity:0;transition:opacity .35s;pointer-events:none;text-align:center}
+#centerMsg.show{opacity:1}
+#controls{position:absolute;bottom:12px;left:12px;font-size:11px;color:rgba(255,255,255,.65);background:rgba(0,0,0,.45);padding:6px 10px;border-radius:4px;line-height:1.5}
+#damageVignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 40%,rgba(255,0,0,.55) 100%);opacity:0;transition:opacity .2s}
+#hitMarker{position:absolute;top:50%;left:50%;width:54px;height:54px;margin:-27px 0 0 -27px;pointer-events:none;opacity:0;transition:opacity .1s}
+#hitMarker.active{opacity:1}
+#hitMarker::before,#hitMarker::after{content:'';position:absolute;width:18px;height:3px}
+#hitMarker::before{top:8px;left:0;transform:rotate(45deg)}
+#hitMarker::after{bottom:8px;right:0;transform:rotate(45deg)}
+#hitMarker.pen::before,#hitMarker.pen::after{background:#2ecc71}
+#hitMarker.nonpen::before,#hitMarker.nonpen::after{background:#e74c3c}
+#hitMarker.ricochet::before,#hitMarker.ricochet::after{background:#e67e22}
+#detectedIndicator{position:absolute;top:115px;left:50%;transform:translateX(-50%);background:rgba(231,76,60,.94);color:#fff;padding:5px 20px;border-radius:20px;font-weight:bold;font-size:15px;letter-spacing:2px;opacity:0;transition:opacity .25s;box-shadow:0 0 18px #e74c3c;white-space:nowrap}
+#detectedIndicator.show{opacity:1;animation:pulseDet .7s infinite alternate}
+@keyframes pulseDet{from{transform:translateX(-50%) scale(1)}to{transform:translateX(-50%) scale(1.06)}}
+#minimapContainer{position:absolute;bottom:12px;right:12px;width:185px;height:185px;background:rgba(0,0,0,.8);border:2px solid rgba(255,255,255,.25);border-radius:4px;overflow:hidden}
+#minimapContainer canvas{display:block;width:100%;height:100%}
+#gameOver{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;flex-direction:column;justify-content:center;align-items:center;z-index:100;padding:20px}
+#gameOver.show{display:flex}
+#gameOver h1{font-size:46px;color:#e74c3c;margin-bottom:16px}
+#gameOver .stats{display:grid;grid-template-columns:auto auto;gap:6px 28px;font-size:17px;margin-bottom:16px}
+.go-input-row{display:flex;gap:8px;margin-bottom:10px}
+.go-input-row input{padding:9px 14px;font-size:15px;border-radius:6px;border:2px solid #555;background:rgba(0,0,0,.6);color:#fff;outline:none;width:210px;text-align:center}
+.go-btn{padding:10px 32px;font-size:15px;background:#27ae60;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-bottom:8px;font-weight:bold;width:320px;max-width:90vw;font-family:inherit}
+.go-btn.lb{background:#3498db}.go-btn.gar{background:#e67e22}.go-btn:disabled{background:#555;color:#aaa}
+#mobileControls{display:none;position:fixed;inset:0;pointer-events:none;z-index:20}
+#mobileControls.show{display:block}
+#joystickZone{position:absolute;bottom:75px;left:30px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.25);pointer-events:auto;display:flex;align-items:center;justify-content:center}
+#joystickKnob{width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.4);border:2px solid #fff;pointer-events:none}
+#fireBtn{position:absolute;bottom:90px;right:30px;width:90px;height:90px;border-radius:50%;background:rgba(231,76,60,.75);border:3px solid #ff9999;color:#fff;font-weight:bold;font-size:16px;pointer-events:auto;display:flex;align-items:center;justify-content:center}
+#sniperBtn{position:absolute;bottom:200px;right:42px;width:66px;height:66px;border-radius:50%;background:rgba(52,152,219,.7);border:2px solid #aad4ff;color:#fff;font-weight:bold;font-size:13px;pointer-events:auto;display:flex;align-items:center;justify-content:center}
+#loading{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:200;transition:opacity .5s}
+#loading.hide{opacity:0;pointer-events:none}
+#loading h1{font-size:36px;color:#ffd700;letter-spacing:6px;margin-bottom:18px}
+#loading .progress{width:280px;height:4px;background:rgba(255,255,255,.12);border-radius:2px;overflow:hidden}
+#loading .progressFill{width:0%;height:100%;background:#ffd700;transition:width .2s}
+#loading .status{margin-top:14px;color:#666;font-size:13px}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<div id="loading"><h1>ТАНКОВЫЙ БОЙ 3D</h1><div class="progress"><div class="progressFill" id="loadingFill"></div></div><div class="status" id="loadingStatus">Загрузка...</div></div>
+
+<div id="hud">
+  <div id="playerInfo">
+    <div class="statRow"><span class="label">Танк</span><span id="tankName">T-62A (СТ)</span></div>
+    <div class="barOuter"><div class="barInner barHp" id="hpBar" style="width:100%"></div><div class="barText" id="hpText">1200 / 1200</div></div>
+    <div class="statRow"><span class="label">Орудие</span><span id="sniperState">Обычный</span></div>
+    <div class="barOuter"><div class="barInner barReload" id="reloadBar" style="width:100%"></div><div class="barText" id="reloadText">ГОТОВ</div></div>
+  </div>
+  <div id="detectedIndicator">⚠ ОБНАРУЖЕН ⚠</div>
+  <div id="scorePanel">
+    <div class="small">СЧЁТ</div><div class="big" id="scoreVal">0</div>
+    <div class="small">Убито: <span id="killsVal">0</span></div>
+    <div class="small">Волна: <span id="waveVal">1</span></div>
+    <div class="small">В засвете: <span id="enemyCountVal">0</span></div>
+  </div>
+  <div id="minimapContainer"><canvas id="minimap" width="185" height="185"></canvas></div>
+  <div id="economyPanel">
+    <div class="ecoRow"><span>Кредиты:</span><span class="ecoVal" id="creditsVal">1000 💰</span></div>
+    <div class="ecoRow"><span>Опыт:</span><span class="ecoVal" id="xpVal">0 ⭐</span></div>
+    <button id="btnGarage" onclick="Game.toggleGarage()">🚜 АНГАР (G)</button>
+    <button id="btnUpgrade" onclick="Game.toggleUpgradeMenu()">УЛУЧШЕНИЯ (U)</button>
+    <button id="btnLeaderboard" onclick="Game.showLeaderboard()">РЕКОРДЫ (L)</button>
+  </div>
+  <div id="rewardsList"></div>
+  <div id="ammoPanel">
+    <button class="ammoBtn active" data-shell="AP" onclick="Game.selectShell('AP')">AP<span class="sub">175 мм</span></button>
+    <button class="ammoBtn" data-shell="APCR" onclick="Game.selectShell('APCR')">APCR<span class="sub">210 мм</span></button>
+    <button class="ammoBtn" data-shell="HE" onclick="Game.selectShell('HE')">HE<span class="sub">60 мм</span></button>
+  </div>
+  <div id="crosshair"><div class="dot"></div></div>
+  <div id="hitMarker"></div><div id="battleLog"></div><div id="centerMsg"></div><div id="damageVignette"></div>
+  <div id="controls"><b>WASD</b> — езда | <b>Мышь</b> — башня | <b>ЛКМ</b> — огонь | <b>ПКМ/Shift</b> — снайперский<br><b>G</b> — ангар | <b>U</b> — улучшения | <b>L</b> — рекорды</div>
+</div>
+
+<div id="mobileControls"><div id="joystickZone"><div id="joystickKnob"></div></div><div id="sniperBtn">ЗУМ</div><div id="fireBtn">ОГОНЬ</div></div>
+
+<div id="garageModal">
+  <h2>🚜 АНГАР — ВЫБОР ТАНКА</h2>
+  <div id="garageGrid"></div>
+  <div style="color:#aaa;font-size:13px;margin-bottom:8px">Кредиты: <span id="garageCredits" style="color:#ffd700;font-weight:bold">0 💰</span></div>
+  <button class="close-btn" onclick="Game.toggleGarage()">В БОЙ</button>
+</div>
+
+<div id="upgradeMenu">
+  <h2>МОДЕРНИЗАЦИЯ</h2>
+  <div class="upg-card"><div class="upg-info"><div class="upg-name">Орудие</div><div class="upg-desc" id="upgGunDesc">+10% к пробитию и урону</div></div><div class="upg-cost">5000 💰</div><button class="upg-btn" id="btnUpgGun" onclick="Game.buyUpgrade('gun')">Купить</button></div>
+  <div class="upg-card"><div class="upg-info"><div class="upg-name">Двигатель</div><div class="upg-desc" id="upgEngineDesc">+15% к макс. скорости</div></div><div class="upg-cost">3000 💰</div><button class="upg-btn" id="btnUpgEngine" onclick="Game.buyUpgrade('engine')">Купить</button></div>
+  <div class="upg-card"><div class="upg-info"><div class="upg-name">Бронирование</div><div class="upg-desc">+200 к макс. HP</div></div><div class="upg-cost">4000 💰</div><button class="upg-btn" id="btnUpgArmor" onclick="Game.buyUpgrade('armor')">Купить</button></div>
+  <button class="close-btn" onclick="Game.toggleUpgradeMenu()">В БОЙ</button>
+</div>
+
+<div id="leaderboardModal">
+  <h2>🏆 ТАБЛИЦА РЕКОРДОВ</h2>
+  <table class="lb-table"><thead><tr><th>#</th><th>Игрок</th><th>Счёт</th><th>Волна</th><th>Убийств</th></tr></thead><tbody id="lbBody"><tr><td colspan="5" style="text-align:center;">Загрузка...</td></tr></tbody></table>
+  <button class="close-btn" onclick="Game.hideLeaderboard()">ЗАКРЫТЬ</button>
+</div>
+
+<div id="gameOver">
+  <h1>💥 УНИЧТОЖЕН</h1>
+  <div class="stats"><div class="k">Счёт:</div><div class="v" id="finalScore">0</div><div class="k">Убито:</div><div class="v" id="finalKills">0</div><div class="k">Волна:</div><div class="v" id="finalWave">1</div><div class="k">Урон:</div><div class="v" id="finalDamage">0</div></div>
+  <div class="go-input-row"><input type="text" id="playerNameInput" placeholder="Твой ник..." maxlength="15" value="Танкист"></div>
+  <button class="go-btn lb" id="btnSubmitScore" onclick="Game.submitScore()">🏆 ОТПРАВИТЬ РЕКОРД</button>
+  <button class="go-btn gar" onclick="location.reload()">🚜 В АНГАР / ЗАНОВО</button>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+
+const SUPABASE_URL='https://ygrjdhqpwxssctplmnmi.supabase.co';
+const SUPABASE_KEY='sb_publishable_EIuSu8LILml5wzKhieArcg_R9WdesjB';
+const supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+// ===== ЗВУК =====
+const AudioEngine={ctx:null,enabled:false,
+init(){if(this.ctx){if(this.ctx.state==='suspended')this.ctx.resume();return}this.ctx=new(window.AudioContext||window.webkitAudioContext)();this.enabled=true},
+playShoot(){if(!this.enabled||this.ctx.state==='suspended')return;const t=this.ctx.currentTime,o=this.ctx.createOscillator(),g=this.ctx.createGain();o.type='sawtooth';o.frequency.setValueAtTime(160,t);o.frequency.exponentialRampToValueAtTime(38,t+.12);g.gain.setValueAtTime(.8,t);g.gain.exponentialRampToValueAtTime(.01,t+.12);o.connect(g);g.connect(this.ctx.destination);o.start(t);o.stop(t+.12)},
+playExplosion(){if(!this.enabled||this.ctx.state==='suspended')return;const t=this.ctx.currentTime,n=this.ctx.createBuffer(1,this.ctx.sampleRate*.55,this.ctx.sampleRate),d=n.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2);const s=this.ctx.createBufferSource();s.buffer=n;const f=this.ctx.createBiquadFilter();f.type='lowpass';f.frequency.setValueAtTime(850,t);f.frequency.exponentialRampToValueAtTime(90,t+.55);const g=this.ctx.createGain();g.gain.setValueAtTime(.9,t);g.gain.exponentialRampToValueAtTime(.01,t+.55);s.connect(f);f.connect(g);g.connect(this.ctx.destination);s.start(t)},
+playRicochet(){if(!this.enabled||this.ctx.state==='suspended')return;const t=this.ctx.currentTime,o=this.ctx.createOscillator(),g=this.ctx.createGain();o.type='sine';o.frequency.setValueAtTime(1300,t);o.frequency.exponentialRampToValueAtTime(750,t+.16);g.gain.setValueAtTime(.4,t);g.gain.exponentialRampToValueAtTime(.01,t+.16);o.connect(g);g.connect(this.ctx.destination);o.start(t);o.stop(t+.16)},
+playHit(){if(!this.enabled||this.ctx.state==='suspended')return;const t=this.ctx.currentTime,o=this.ctx.createOscillator(),g=this.ctx.createGain();o.type='square';o.frequency.setValueAtTime(110,t);o.frequency.exponentialRampToValueAtTime(30,t+.1);g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.01,t+.1);o.connect(g);g.connect(this.ctx.destination);o.start(t);o.stop(t+.1)}};
+['mousedown','keydown','touchstart'].forEach(ev=>addEventListener(ev,()=>AudioEngine.init(),{passive:true}));
+
+// ===== УТИЛИТЫ =====
+const Utils={
+clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),
+lerp:(a,b,t)=>a+(b-a)*t,
+dist2D:(x1,z1,x2,z2)=>Math.hypot(x2-x1,z2-z1),
+angleDiff(a,b){let d=b-a;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;return d},
+deg2rad:d=>d*Math.PI/180,
+rad2deg:r=>r*180/Math.PI,
+escapeHtml:s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))
+};
+
+// ===== ПРОЦЕДУРНЫЕ PBR-ТЕКСТУРЫ =====
+function hexStr(h){const c=new THREE.Color(h);return`rgb(${Math.round(c.r*255)},${Math.round(c.g*255)},${Math.round(c.b*255)})`}
+function makeCamoTexture(colors){
+const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+x.fillStyle=hexStr(colors[0]);x.fillRect(0,0,256,256);
+[colors[1],colors[2]].forEach((col,idx)=>{
+x.fillStyle=hexStr(col);
+for(let i=0;i<18;i++){
+x.beginPath();
+x.ellipse(Math.random()*256,Math.random()*256,18+Math.random()*34,12+Math.random()*26,Math.random()*3.14,0,6.28);
+x.fill();
+}
+});
+// Швы и потёртости
+x.strokeStyle='rgba(0,0,0,0.22)';x.lineWidth=2;
+for(let i=0;i<6;i++){x.beginPath();x.moveTo(0,i*44+8);x.lineTo(256,i*44+8);x.stroke()}
+x.fillStyle='rgba(120,80,40,0.12)';
+for(let i=0;i<40;i++)x.fillRect(Math.random()*256,Math.random()*256,3+Math.random()*8,1+Math.random()*3);
+const tex=new THREE.CanvasTexture(c);
+tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(2,2);tex.colorSpace=THREE.SRGBColorSpace;
+return tex;
+}
+function makeBumpTexture(){
+const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
+x.fillStyle='#808080';x.fillRect(0,0,128,128);
+for(let i=0;i<1200;i++){
+const v=110+Math.random()*36;x.fillStyle=`rgb(${v},${v},${v})`;
+x.fillRect(Math.random()*128,Math.random()*128,2,2);
+}
+const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,3);
+return t;
+}
+const BumpTex=makeBumpTexture();
+
+// ===== КОНФИГИ 5 ТАНКОВ =====
+const TANK_TYPES={
+'T-34-85':{name:'T-34-85',class:'СТ',role:'t34',gun:'85mm',camo:[0x4b6134,0x2f4021,0x5d4930],dark:0x27341b,price:0,maxHp:900,maxSpeed:15,reverseSpeed:5,traverse:1.75,turretTraverse:1.05,hull:{w:3.0,h:1.15,d:6.1},turret:{r:1.55,h:1.15},viewRange:215,camoFactor:.24,wheels:5,wheelR:.62,gunLen:4.6,armor:{front:{thickness:45,angle:60},side:{thickness:45,angle:40},rear:{thickness:40,angle:45},turret:{thickness:90,angle:20},mantlet:{thickness:90,angle:10}}},
+'T-54':{name:'T-54',class:'СТ',role:'sovietMed',gun:'100mm',camo:[0x4b5d38,0x2d3a21,0x6b583b],dark:0x25301c,price:15000,maxHp:1050,maxSpeed:13,reverseSpeed:6,traverse:1.65,turretTraverse:1.1,hull:{w:3.2,h:1.25,d:6.4},turret:{r:1.75,h:0.95},viewRange:225,camoFactor:.22,wheels:5,wheelR:.58,gunLen:5.2,armor:{front:{thickness:120,angle:60},side:{thickness:80,angle:0},rear:{thickness:45,angle:30},turret:{thickness:200,angle:45},mantlet:{thickness:200,angle:15}}},
+'Tiger':{name:'Tiger I',class:'ТТ',role:'tiger',gun:'88mm',camo:[0x7c775c,0x544f3c,0x3d4a2e],dark:0x3d3a2c,price:20000,maxHp:1600,maxSpeed:11,reverseSpeed:5,traverse:1.25,turretTraverse:.95,hull:{w:3.5,h:1.3,d:6.8},turret:{r:1.85,h:1.2},viewRange:245,camoFactor:.13,wheels:8,wheelR:.40,gunLen:5.6,armor:{front:{thickness:100,angle:10},side:{thickness:80,angle:0},rear:{thickness:80,angle:10},turret:{thickness:100,angle:10},mantlet:{thickness:120,angle:0}}},
+'T-62A':{name:'T-62A',class:'СТ',role:'sovietMed',gun:'115mm',camo:[0x3d5c78,0x243b52,0x6285a6],dark:0x1a2d40,price:30000,maxHp:1200,maxSpeed:14,reverseSpeed:7,traverse:1.55,turretTraverse:1.15,hull:{w:3.3,h:1.25,d:6.6},turret:{r:1.78,h:0.95},viewRange:240,camoFactor:.20,wheels:5,wheelR:.58,gunLen:5.8,armor:{front:{thickness:100,angle:60},side:{thickness:80,angle:0},rear:{thickness:45,angle:30},turret:{thickness:200,angle:45},mantlet:{thickness:220,angle:15}}},
+'IS-7':{name:'IS-7',class:'ТТ',role:'sovietHeavy',gun:'130mm',camo:[0x3a4736,0x222b20,0x555f4c],dark:0x20261e,price:50000,maxHp:2400,maxSpeed:10,reverseSpeed:5,traverse:1.15,turretTraverse:.85,hull:{w:3.8,h:1.4,d:7.2},turret:{r:2.0,h:1.05},viewRange:230,camoFactor:.12,wheels:7,wheelR:.50,gunLen:6.2,armor:{front:{thickness:150,angle:65},side:{thickness:100,angle:0},rear:{thickness:60,angle:30},turret:{thickness:250,angle:45},mantlet:{thickness:260,angle:10}}}
+};
+
+// ===== ТРАКИ (InstancedMesh с гребнями) =====
+function updateTrackInstances(inst,delta){
+const u=inst.userData;u.offset=(u.offset+delta)%1;if(u.offset<0)u.offset+=1;
+const d=u.dummy,N=u.linkCount,bl=u.zF-u.zR,al=Math.PI*u.r;
+for(let i=0;i<N;i++){
+let t=(i/N)-u.offset;t-=Math.floor(t);
+const dist=t*u.total;let z,y,dz,dy;
+if(dist<bl){const k=dist/bl;z=Utils.lerp(u.zR,u.zF,k);y=u.yBottom;dz=1;dy=0}
+else if(dist<bl+al){const k=(dist-bl)/al,a=k*Math.PI;z=u.zF+Math.sin(a)*u.r;y=(u.yBottom+u.r)-Math.cos(a)*u.r;dz=Math.cos(a);dy=Math.sin(a)}
+else if(dist<bl+al+bl){const k=(dist-bl-al)/bl;z=Utils.lerp(u.zF,u.zR,k);y=u.yTop;dz=-1;dy=0}
+else{const k=(dist-bl-al-bl)/al,a=k*Math.PI;z=u.zR-Math.sin(a)*u.r;y=(u.yBottom+u.r)+Math.cos(a)*u.r;dz=-Math.cos(a);dy=-Math.sin(a)}
+d.position.set(u.sideX,y,z);
+d.rotation.set(-Math.atan2(dy,dz),0,0);
+d.updateMatrix();inst.setMatrixAt(i,d.matrix);
+}
+inst.instanceMatrix.needsUpdate=true;
+}
+
+// ===== ДЕТАЛИЗИРОВАННАЯ МОДЕЛЬ ТАНКА =====
+function buildTankModel(cfg){
+const root=new THREE.Group();
+const camoTex=makeCamoTexture(cfg.camo);
+
+const matHull=new THREE.MeshStandardMaterial({map:camoTex,bumpMap:BumpTex,bumpScale:0.04,roughness:.68,metalness:.32});
+const matTurret=new THREE.MeshStandardMaterial({map:camoTex,bumpMap:BumpTex,bumpScale:0.05,roughness:.62,metalness:.36,color:0xf0f0f0});
+const matDark=new THREE.MeshStandardMaterial({color:cfg.dark,roughness:.52,metalness:.5});
+const matGun=new THREE.MeshStandardMaterial({color:0x1a1d1a,roughness:.36,metalness:.88});
+const matRubber=new THREE.MeshStandardMaterial({color:0x141414,roughness:.92,metalness:.05});
+const matWood=new THREE.MeshStandardMaterial({color:0x5c4126,roughness:.9});
+const matExhaust=new THREE.MeshStandardMaterial({color:0x4b2f20,roughness:.85,metalness:.3});
+const matLens=new THREE.MeshStandardMaterial({color:0xddeeff,emissive:0x334455,emissiveIntensity:.5,roughness:.1,metalness:.2});
+
+const w=cfg.hull.w,h=cfg.hull.h,d=cfg.hull.d;
+const roofY=h+.42;
+
+// --- 1. КОРПУС ---
+const sh=new THREE.Shape();
+if(cfg.role==='tiger'){
+sh.moveTo(-d/2+.1,.5);sh.lineTo(d/2-.35,.5);sh.lineTo(d/2+.05,.72);
+sh.lineTo(d/2+.05,roofY-.08);sh.lineTo(d/2-.1,roofY);sh.lineTo(-d/2+.12,roofY);
+sh.lineTo(-d/2,roofY-.1);sh.lineTo(-d/2-.12,.85);
+}else if(cfg.role==='t34'){
+sh.moveTo(-d/2+.15,.52);sh.lineTo(d/2-.3,.52);sh.lineTo(d/2+.32,.95);
+sh.lineTo(d/2-2.0,roofY);sh.lineTo(-d/2+.6,roofY);sh.lineTo(-d/2-.05,roofY-.32);
+sh.lineTo(-d/2-.12,.82);
+}else if(cfg.role==='sovietHeavy'){
+sh.moveTo(-d/2+.1,.52);sh.lineTo(d/2-.25,.52);sh.lineTo(d/2+.28,1.05);
+sh.lineTo(d/2-1.5,roofY);sh.lineTo(-d/2+1.1,roofY);sh.lineTo(-d/2-.08,roofY-.42);
+sh.lineTo(-d/2-.15,.8);
+}else{
+sh.moveTo(-d/2+.15,.52);sh.lineTo(d/2-.3,.52);sh.lineTo(d/2+.25,1.0);
+sh.lineTo(d/2-1.4,roofY);sh.lineTo(-d/2+1.1,roofY);sh.lineTo(-d/2-.05,roofY-.34);
+sh.lineTo(-d/2-.1,.82);
+}
+sh.closePath();
+const hg=new THREE.ExtrudeGeometry(sh,{depth:w,bevelEnabled:true,bevelThickness:.06,bevelSize:.06,bevelSegments:2});
+hg.translate(0,0,-w/2);
+hg.rotateY(-Math.PI/2); // профиль вдоль +Z (лоб спереди)
+// После rotateY(-PI/2): локальный Z = старый X, локальный X = старый Z
+const hullMesh=new THREE.Mesh(hg,matHull);
+hullMesh.castShadow=true;hullMesh.receiveShadow=true;
+root.add(hullMesh);
+
+// Запасные траки на лобовой броне
+const spareCount=cfg.role==='tiger'?6:5;
+for(let i=0;i<spareCount;i++){
+const sx=(i-(spareCount-1)/2)*.42;
+const st=new THREE.Mesh(new THREE.BoxGeometry(.34,.09,.55),matGun);
+st.position.set(sx,roofY-.35, d/2-.55);st.rotation.x=.35;st.castShadow=true;root.add(st);
+}
+// Люк мехвода + триплекс
+const drvHatch=new THREE.Mesh(new THREE.BoxGeometry(.55,.08,.45),matDark);
+drvHatch.position.set(-w*.22,roofY+.02,d/2-1.45);root.add(drvHatch);
+// Курсовой пулемёт
+const bowMG=new THREE.Mesh(new THREE.CylinderGeometry(.06,.07,.9,8),matGun);
+bowMG.rotation.x=Math.PI/2;bowMG.position.set(w*.24,roofY-.35,d/2-1.15);root.add(bowMG);
+
+// Ящики ЗИП и бревно сзади
+const log=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,w*.95,10),matWood);
+log.rotation.z=Math.PI/2;log.position.set(0,roofY-.18,-d/2+.35);log.castShadow=true;root.add(log);
+const boxL=new THREE.Mesh(new THREE.BoxGeometry(.55,.28,.7),matDark);
+boxL.position.set(-w*.38,roofY-.22,-d/2+.9);root.add(boxL);
+const boxR=boxL.clone();boxR.position.x=w*.38;root.add(boxR);
+
+// --- 2. ХОДОВАЯ: КАТКИ, ЗВЁЗДОЧКИ, ЛЕНИВЦЫ, ТРАКИ ---
+const wheels=[],trackMeshes=[];
+const rW=cfg.wheelR;
+const trackW=cfg.role==='tiger'?.95:.68;
+const sideX=w/2-trackW/2+.08;
+const wheelY=rW+.18;
+
+const tireGeo=new THREE.CylinderGeometry(rW,rW,trackW*.86,14).rotateZ(Math.PI/2);
+const rimGeo=new THREE.CylinderGeometry(rW*.68,rW*.68,trackW*.9,12).rotateZ(Math.PI/2);
+const hubGeo=new THREE.CylinderGeometry(rW*.26,rW*.26,trackW*.96,8).rotateZ(Math.PI/2);
+
+for(const side of[-1,1]){
+const sX=side*sideX;
+
+// Опорные катки + балансиры
+const roadCount=cfg.wheels;
+for(let i=0;i<roadCount;i++){
+const k=roadCount>1?i/(roadCount-1):.5;
+let z=Utils.lerp(-d*.32,d*.32,k);
+if(cfg.role==='tiger'&&i%2===1)z+=.12;
+const wg=new THREE.Group();
+const tire=new THREE.Mesh(tireGeo,matRubber);tire.castShadow=true;
+const rim=new THREE.Mesh(rimGeo,matHull);rim.castShadow=true;
+const hub=new THREE.Mesh(hubGeo,matDark);
+wg.add(tire,rim,hub);
+wg.position.set(sX,wheelY,z);
+root.add(wg);wheels.push(wg);
+// Балансир
+const arm=new THREE.Mesh(new THREE.BoxGeometry(.12,.14,.55),matDark);
+arm.position.set(sX+(side*.12),wheelY+.12,z-.15);root.add(arm);
+}
+
+// Ведущее колесо (сзади)
+const spZ=-d*.43,spR=rW*.84;
+const spG=new THREE.Group();
+const spDisc=new THREE.Mesh(new THREE.CylinderGeometry(spR,spR,trackW*.78,12).rotateZ(Math.PI/2),matDark);
+spG.add(spDisc);
+for(let t=0;t<10;t++){
+const a=t/10*Math.PI*2;
+const tooth=new THREE.Mesh(new THREE.BoxGeometry(trackW*.8,.1,.16),matGun);
+tooth.position.set(0,Math.cos(a)*(spR+.04),Math.sin(a)*(spR+.04));
+tooth.rotation.x=-a;spG.add(tooth);
+}
+spG.position.set(sX,wheelY+.08,spZ);root.add(spG);wheels.push(spG);
+
+// Ленивец (спереди)
+const idZ=d*.43,idR=rW*.86;
+const idG=new THREE.Group();
+idG.add(new THREE.Mesh(new THREE.CylinderGeometry(idR,idR,trackW*.76,12).rotateZ(Math.PI/2),matDark));
+idG.position.set(sX,wheelY+(cfg.role==='t34'?.08:.04),idZ);
+root.add(idG);wheels.push(idG);
+
+// Поддерживающие катки
+if(cfg.role!=='t34'&&cfg.role!=='tiger'){
+for(let i=0;i<3;i++){
+const rz=Utils.lerp(-d*.22,d*.22,i/2);
+const ret=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,trackW*.58,8).rotateZ(Math.PI/2),matDark);
+ret.position.set(sX,wheelY+rW+.25,rz);root.add(ret);
+}
+}
+
+// Гусеничная лента (InstancedMesh)
+const yBottom=.16,yTop=wheelY+rW+.31;
+const total=(idZ-spZ)+Math.PI*rW+(idZ-spZ)+Math.PI*rW;
+const linkCount=Math.max(28,Math.round(total/.38));
+const linkGeo=new THREE.BoxGeometry(trackW,.1,.29);
+const trackMat=new THREE.MeshStandardMaterial({color:0x2c2c2c,roughness:.88,metalness:.35});
+const inst=new THREE.InstancedMesh(linkGeo,trackMat,linkCount);
+inst.castShadow=true;inst.receiveShadow=true;
+inst.userData={sideX:sX,linkCount,total,zF:idZ,zR:spZ,yBottom,yTop,r:rW,offset:Math.random(),dummy:new THREE.Object3D()};
+root.add(inst);trackMeshes.push(inst);
+updateTrackInstances(inst,0);
+
+// Крыло над гусеницей
+const fW=trackW+.28,fY=wheelY+rW+.26;
+const fender=new THREE.Mesh(new THREE.BoxGeometry(fW,.09,d*.96),matHull);
+fender.position.set(side*(w/2-fW/2+.08),fY,0);fender.castShadow=true;root.add(fender);
+// Передний грязевой щиток
+const mud=new THREE.Mesh(new THREE.BoxGeometry(fW,.38,.08),matRubber);
+mud.position.set(side*(w/2-fW/2+.08),fY-.18,d*.48);mud.rotation.x=-.3;root.add(mud);
+}
+
+// Внешние топливные баки (для Т-54, Т-62А, ИС-7)
+if(cfg.role==='sovietMed'||cfg.role==='sovietHeavy'){
+for(const side of[-1,1]){
+const tank=new THREE.Mesh(new THREE.CylinderGeometry(.24,.24,1.25,10),matDark);
+tank.rotation.x=Math.PI/2;
+tank.position.set(side*(w/2+.12),roofY-.25,-d/2+.85);
+tank.castShadow=true;root.add(tank);
+}
+}
+// Выхлопные трубы
+for(const side of[-1,1]){
+const ex=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.85,8),matExhaust);
+ex.rotation.x=Math.PI/2;
+ex.position.set(side*w*.28,roofY-.2,-d/2-.1);root.add(ex);
+}
+
+// Жалюзи МТО на корме
+const grille=new THREE.Mesh(new THREE.BoxGeometry(w*.55,.05,1.15),matDark);
+grille.position.set(0,roofY+.02,-d*.27);root.add(grille);
+for(let i=0;i<7;i++){
+const slat=new THREE.Mesh(new THREE.BoxGeometry(w*.54,.04,.09),matHull);
+slat.position.set(0,roofY+.06,-d*.27-.48+i*.16);root.add(slat);
+}
+
+// --- 3. БАШНЯ И ОРУДИЕ ---
+const turretGroup=new THREE.Group();
+turretGroup.position.set(0,roofY-.06,cfg.role==='tiger'?.25:(cfg.role==='t34'?.35:0));
+const r=cfg.turret.r,th=cfg.turret.h;
+
+if(cfg.role==='tiger'){
+// Рубленая башня Tiger I (плоский лоб + скруглённая корма)
+const front=new THREE.Mesh(new THREE.BoxGeometry(r*1.8,th*.95,r*1.2),matTurret);
+front.position.set(0,th*.48,r*.22);front.castShadow=true;turretGroup.add(front);
+const rear=new THREE.Mesh(new THREE.CylinderGeometry(r*.92,r*.96,th*.95,14,1,false,Math.PI*.5,Math.PI),matTurret);
+rear.position.set(0,th*.48,-r*.18);rear.castShadow=true;turretGroup.add(rear);
+const roof=new THREE.Mesh(new THREE.BoxGeometry(r*1.75,.09,r*1.9),matHull);
+roof.position.set(0,th*.98,0);turretGroup.add(roof);
+// Дымовые гранатомёты
+for(const side of[-1,1]){
+for(let i=0;i<3;i++){
+const sd=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,.25,6),matGun);
+sd.rotation.x=Math.PI/2.4;
+sd.position.set(side*(r*.92),th*.4,-r*.15+i*.22);
+turretGroup.add(sd);
+}
+}
+// Кормовой ящик
+const bust=new THREE.Mesh(new THREE.BoxGeometry(r*.9,th*.45,.55),matDark);
+bust.position.set(0,th*.45,-r*1.12);turretGroup.add(bust);
+}else if(cfg.role==='t34'){
+// Гранёная «гайка» Т-34-85
+const tm=new THREE.Mesh(new THREE.CylinderGeometry(r*.7,r*1.02,th*1.05,6),matTurret);
+tm.rotation.y=Math.PI/6;
+tm.scale.set(1.02,1,1.16);
+tm.position.y=th*.52;tm.castShadow=true;turretGroup.add(tm);
+const roof=new THREE.Mesh(new THREE.CylinderGeometry(r*.68,r*.72,.08,6),matHull);
+roof.rotation.y=Math.PI/6;roof.scale.set(1.02,1,1.16);roof.position.y=th*1.04;turretGroup.add(roof);
+// Поручни на бортах башни
+for(const side of[-1,1]){
+const rail=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,1.1,5),matGun);
+rail.rotation.x=Math.PI/2;rail.position.set(side*r*.95,th*.55,-.1);turretGroup.add(rail);
+}
+// Задний карман / ящик
+const box=new THREE.Mesh(new THREE.BoxGeometry(r*.85,th*.45,.5),matDark);
+box.position.set(0,th*.42,-r*1.05);turretGroup.add(box);
+}else if(cfg.role==='sovietHeavy'){
+// Приплюснутая литая башня ИС-7
+const pts=[];
+for(let i=0;i<=10;i++){
+const k=i/10;
+const rad=Math.sin(k*Math.PI*.8)*r*.75+r*.72;
+pts.push(new THREE.Vector2(rad,k*th*1.05));
+}
+const dome=new THREE.Mesh(new THREE.LatheGeometry(pts,18),matTurret);
+dome.scale.set(1.06,1,1.22);dome.castShadow=true;turretGroup.add(dome);
+const bust=new THREE.Mesh(new THREE.BoxGeometry(r*1.15,th*.48,r*.55),matDark);
+bust.position.set(0,th*.45,-r*1.06);turretGroup.add(bust);
+}else{
+// Обтекаемая литая башня Т-54 / Т-62А
+const pts=[];
+for(let i=0;i<=12;i++){
+const k=i/12;
+const rad=Math.sin(k*Math.PI*.86)*r*.78+r*.68;
+pts.push(new THREE.Vector2(rad,k*th*1.12));
+}
+const dome=new THREE.Mesh(new THREE.LatheGeometry(pts,20),matTurret);
+dome.scale.set(1.0,1,1.24);dome.castShadow=true;turretGroup.add(dome);
+// Кормовая ниша
+const bust=new THREE.Mesh(new THREE.BoxGeometry(r*1.15,th*.48,r*.55),matDark);
+bust.position.set(0,th*.44,-r*1.05);turretGroup.add(bust);
+// Труба ОПВТ (шноркель) сзади
+const snork=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,.75,8),matDark);
+snork.rotation.x=Math.PI/2;snork.position.set(r*.28,th*.82,-r*.85);turretGroup.add(snork);
+}
+
+// Погон башни
+const ring=new THREE.Mesh(new THREE.CylinderGeometry(r*.86,r*.9,.12,18),matDark);
+ring.position.y=.02;turretGroup.add(ring);
+
+// Маска орудия
+const mantZ=r*(cfg.role==='tiger'?.78:.84);
+const mantlet=new THREE.Mesh(new THREE.BoxGeometry(r*.76,th*.62,.55),cfg.role==='tiger'?matTurret:matDark);
+mantlet.position.set(0,th*.42,mantZ);mantlet.castShadow=true;turretGroup.add(mantlet);
+// Брезентовый чехол маски (для советских)
+if(cfg.role!=='tiger'){
+for(let i=0;i<3;i++){
+const fold=new THREE.Mesh(new THREE.BoxGeometry(r*.72,th*.15,.18),matDark);
+fold.position.set(0,th*.25+i*th*.16,mantZ+.28);turretGroup.add(fold);
+}
+}
+
+// --- СТВОЛ С ЭЖЕКТОРОМ / ДУЛЬНЫМ ТОРМОЗОМ ---
+const barrelGroup=new THREE.Group();
+barrelGroup.position.set(0,th*.42,mantZ+.34);
+const gunLen=cfg.gunLen;
+const gunR=cfg.gun==='130mm'?.2:(cfg.gun==='88mm'?.16:.145);
+const sleeve=new THREE.Mesh(new THREE.CylinderGeometry(gunR*1.25,gunR*1.3,1.05,10),matGun);
+sleeve.rotation.x=Math.PI/2;sleeve.position.z=.55;barrelGroup.add(sleeve);
+
+const mainBarrel=new THREE.Mesh(new THREE.CylinderGeometry(gunR*.8,gunR,gunLen,12),matGun);
+mainBarrel.rotation.x=Math.PI/2;mainBarrel.position.z=gunLen/2;mainBarrel.castShadow=true;barrelGroup.add(mainBarrel);
+
+if(cfg.gun==='115mm'||cfg.gun==='130mm'){
+const evac=new THREE.Mesh(new THREE.CylinderGeometry(gunR*1.48,gunR*1.48,.78,12),matGun);
+evac.rotation.x=Math.PI/2;evac.position.z=gunLen*.52;barrelGroup.add(evac);
+}
+if(cfg.gun!=='115mm'){
+const bLen=cfg.gun==='130mm'?.85:.52;
+const bR=cfg.gun==='130mm'?gunR*2.05:gunR*1.55;
+const brake=new THREE.Mesh(new THREE.CylinderGeometry(bR,bR*.92,bLen,10),matGun);
+brake.rotation.x=Math.PI/2;brake.position.z=gunLen+bLen*.32;barrelGroup.add(brake);
+const slot=new THREE.Mesh(new THREE.BoxGeometry(bR*2.06,bR*.75,bLen*.42),matDark);
+slot.position.z=gunLen+bLen*.32;barrelGroup.add(slot);
+}
+// Тёмное дуло
+const bore=new THREE.Mesh(new THREE.CylinderGeometry(gunR*.52,gunR*.52,.08,8),new THREE.MeshBasicMaterial({color:0x030303}));
+bore.rotation.x=Math.PI/2;bore.position.z=gunLen+.52;barrelGroup.add(bore);
+turretGroup.add(barrelGroup);
+
+// Командирская башенка с люком и перископами
+const cupX=-r*.36,cupZ=-r*.1,cupY=cfg.role==='tiger'?th*.98:th*.94;
+const cupola=new THREE.Mesh(new THREE.CylinderGeometry(.38,.44,.26,10),matDark);
+cupola.position.set(cupX,cupY+.12,cupZ);cupola.castShadow=true;turretGroup.add(cupola);
+const hatch=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.06,10),matHull);
+hatch.position.set(cupX,cupY+.27,cupZ);turretGroup.add(hatch);
+
+// Люк заряжающего
+const lHatch=new THREE.Mesh(new THREE.CylinderGeometry(.28,.3,.07,8),matDark);
+lHatch.position.set(r*.34,cupY+.03,-r*.05);turretGroup.add(lHatch);
+
+// Зенитный пулемёт
+const mgGroup=new THREE.Group();
+const mgBase=new THREE.Mesh(new THREE.CylinderGeometry(.055,.07,.26,6),matGun);mgBase.position.y=.14;
+const mgBody=new THREE.Mesh(new THREE.BoxGeometry(.12,.12,.55),matGun);mgBody.position.set(0,.34,.14);
+const mgBar=new THREE.Mesh(new THREE.CylinderGeometry(.025,.03,.95,6),matGun);mgBar.rotation.x=Math.PI/2;mgBar.position.set(0,.36,.8);
+const mgBox=new THREE.Mesh(new THREE.BoxGeometry(.2,.16,.24),matDark);mgBox.position.set(.14,.3,.1);
+mgGroup.add(mgBase,mgBody,mgBar,mgBox);
+mgGroup.position.set(cupX+.08,cupY+.26,cupZ);turretGroup.add(mgGroup);
+
+// Прожектор (Луна) на советских
+if(cfg.role==='sovietMed'||cfg.role==='sovietHeavy'){
+const light=new THREE.Mesh(new THREE.CylinderGeometry(.24,.2,.38,10),matDark);
+light.rotation.x=Math.PI/2;light.position.set(r*.52,th*.8,mantZ+.15);turretGroup.add(light);
+const lens=new THREE.Mesh(new THREE.CylinderGeometry(.21,.21,.04,10),matLens);
+lens.rotation.x=Math.PI/2;lens.position.set(r*.52,th*.8,mantZ+.35);turretGroup.add(lens);
+}
+
+// Антенна
+const ant=new THREE.Mesh(new THREE.CylinderGeometry(.015,.015,2.3,5),matGun);
+ant.position.set(-r*.72,th*.52+1.1,-r*.5);ant.rotation.z=.1;turretGroup.add(ant);
+
+root.add(turretGroup);
+
+// HP-бар (виден только в засвете)
+const hpBar=new THREE.Group();
+const bg=new THREE.Mesh(new THREE.PlaneGeometry(2.6,.26),new THREE.MeshBasicMaterial({color:0x000000,side:THREE.DoubleSide,transparent:true,opacity:.72}));
+const fill=new THREE.Mesh(new THREE.PlaneGeometry(2.48,.17),new THREE.MeshBasicMaterial({color:0x2ecc71,side:THREE.DoubleSide}));
+fill.position.z=.01;hpBar.add(bg,fill);
+hpBar.position.y=roofY+3.1;hpBar.visible=false;
+root.add(hpBar);
+
+return{root,turretGroup,barrelGroup,wheels,trackMeshes,recoil:0,hpBar,hpFill:fill};
+}
+
+// ===== ECS / SPATIAL / INPUT / CAMERA =====
+let __eid=1;
+class ECSWorld{constructor(){this.entities=new Set();this.components=new Map();this.systems=[];this.toDestroy=new Set()}
+createEntity(){const id=__eid++;this.entities.add(id);return id}
+destroyEntity(id){this.toDestroy.add(id)}
+_flush(){for(const id of this.toDestroy){this.entities.delete(id);for(const m of this.components.values())m.delete(id)}this.toDestroy.clear()}
+addComponent(id,n,d){if(!this.components.has(n))this.components.set(n,new Map());this.components.get(n).set(id,d);return d}
+getComponent(id,n){const m=this.components.get(n);return m?m.get(id):undefined}
+query(...ns){if(!ns.length)return Array.from(this.entities);let sm=null,ss=Infinity;for(const n of ns){const m=this.components.get(n);if(!m)return[];if(m.size<ss){ss=m.size;sm=m}}if(!sm)return[];const r=[];outer:for(const id of sm.keys()){for(const n of ns)if(!this.components.get(n).has(id))continue outer;r.push(id)}return r}
+addSystem(n,fn,o=100){this.systems.push({n,fn,o});this.systems.sort((a,b)=>a.o-b.o)}
+update(dt){for(const s of this.systems){try{s.fn(dt,this)}catch(e){console.error(s.n,e)}}this._flush()}}
+
+class SpatialHash{constructor(c=16){this.c=c;this.cells=new Map();this.ec=new Map()}
+_pc(x,z,r){const a=Math.floor((x-r)/this.c),b=Math.floor((x+r)/this.c),c=Math.floor((z-r)/this.c),d=Math.floor((z+r)/this.c),out=[];for(let cx=a;cx<=b;cx++)for(let cz=c;cz<=d;cz++)out.push(cx+','+cz);return out}
+insert(id,x,z,r=0){const ks=new Set(this._pc(x,z,r));this.ec.set(id,ks);for(const k of ks){if(!this.cells.has(k))this.cells.set(k,new Set());this.cells.get(k).add(id)}}
+query(x,z,r){const out=new Set();for(const k of this._pc(x,z,r)){const c=this.cells.get(k);if(c)for(const id of c)out.add(id)}return out}
+clear(){this.cells.clear();this.ec.clear()}}
+
+const Input={keys:Object.create(null),kp:Object.create(null),mouse:{x:innerWidth/2,y:innerHeight/2,ndcX:0,ndcY:0,down:false,rightDown:false},isMobile:false,mobileMove:{x:0,y:0},mobileFire:false,mobileSniper:false,
+init(){this.isMobile=('ontouchstart'in window)||navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches;
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(!this.keys[k])this.kp[k]=true;this.keys[k]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault()});
+addEventListener('keyup',e=>{this.keys[e.key.toLowerCase()]=false});
+addEventListener('mousemove',e=>{this.mouse.x=e.clientX;this.mouse.y=e.clientY;this.mouse.ndcX=(e.clientX/innerWidth)*2-1;this.mouse.ndcY=-(e.clientY/innerHeight)*2+1});
+addEventListener('mousedown',e=>{if(e.button===0)this.mouse.down=true;if(e.button===2)this.mouse.rightDown=true});
+addEventListener('mouseup',e=>{if(e.button===0)this.mouse.down=false;if(e.button===2)this.mouse.rightDown=false});
+addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('blur',()=>{this.keys=Object.create(null);this.mouse.down=false;this.mouse.rightDown=false});
+if(this.isMobile){document.getElementById('mobileControls').classList.add('show');this._initMob()}},
+_initMob(){const z=document.getElementById('joystickZone'),k=document.getElementById('joystickKnob');let aid=null,cx=0,cy=0;const mv=(x,y)=>{let dx=x-cx,dy=y-cy;const d=Math.hypot(dx,dy);if(d>42){dx=dx/d*42;dy=dy/d*42}k.style.transform=`translate(${dx}px,${dy}px)`;this.mobileMove.x=dx/42;this.mobileMove.y=dy/42};
+z.addEventListener('touchstart',e=>{e.preventDefault();const r=z.getBoundingClientRect();cx=r.left+r.width/2;cy=r.top+r.height/2;const t=e.changedTouches[0];aid=t.identifier;mv(t.clientX,t.clientY)},{passive:false});
+z.addEventListener('touchmove',e=>{e.preventDefault();for(const t of e.changedTouches)if(t.identifier===aid)mv(t.clientX,t.clientY)},{passive:false});
+z.addEventListener('touchend',e=>{for(const t of e.changedTouches)if(t.identifier===aid){aid=null;k.style.transform='translate(0,0)';this.mobileMove.x=0;this.mobileMove.y=0}});
+const fb=document.getElementById('fireBtn');fb.addEventListener('touchstart',e=>{e.preventDefault();this.mobileFire=true},{passive:false});fb.addEventListener('touchend',e=>{e.preventDefault();this.mobileFire=false},{passive:false});
+document.getElementById('sniperBtn').addEventListener('touchstart',e=>{e.preventDefault();this.mobileSniper=!this.mobileSniper},{passive:false})},
+endFrame(){this.kp=Object.create(null)},
+isDown(k){return!!this.keys[k.toLowerCase()]},
+wasPressed(k){return!!this.kp[k.toLowerCase()]}};
+
+class CameraController{constructor(cam){this.cam=cam;this.target=new THREE.Vector3();this.pos=new THREE.Vector3(0,22,-30);this.lookAt=new THREE.Vector3();this.dLook=new THREE.Vector3();this.dist=28;this.height=20;this.ahead=12}
+setTarget(x,z){this.target.set(x,0,z)}
+update(dt,angle,sniper){const tD=sniper?15:28,tH=sniper?8:20,tA=sniper?24:12,tF=sniper?34:62,s=1-Math.exp(-8*dt);
+this.dist=Utils.lerp(this.dist,tD,s);this.height=Utils.lerp(this.height,tH,s);this.ahead=Utils.lerp(this.ahead,tA,s);
+const nf=Utils.lerp(this.cam.fov,tF,s);if(Math.abs(nf-this.cam.fov)>.05){this.cam.fov=nf;this.cam.updateProjectionMatrix()}
+const dX=this.target.x-Math.cos(angle)*this.dist,dZ=this.target.z-Math.sin(angle)*this.dist,t=1-Math.exp(-6*dt);
+this.pos.x=Utils.lerp(this.pos.x,dX,t);this.pos.z=Utils.lerp(this.pos.z,dZ,t);this.pos.y=Utils.lerp(this.pos.y,this.height,t);
+this.dLook.set(this.target.x+Math.cos(angle)*this.ahead,1.5,this.target.z+Math.sin(angle)*this.ahead);
+this.lookAt.lerp(this.dLook,1-Math.exp(-8*dt));this.cam.position.copy(this.pos);this.cam.lookAt(this.lookAt)}}
+
+// ===== ЗАСВЕТ =====
+function hasLOS(x1,z1,x2,z2){
+const dx=x2-x1,dz=z2-z1,len2=dx*dx+dz*dz;if(len2<1)return true;
+for(const ob of Game.obstacles){
+let t=((ob.x-x1)*dx+(ob.z-z1)*dz)/len2;t=Math.max(0,Math.min(1,t));
+const px=x1+t*dx,pz=z1+t*dz,d=Math.hypot(ob.x-px,ob.z-pz);
+if(d<ob.radius*.85){
+const distToTarget=Math.hypot(x2-ob.x,z2-ob.z);
+if(ob.type==='rock')return false;
+if(ob.type==='tree'&&distToTarget>14)return false;
+}
+}
+return true;
+}
+function getCamo(id,w){
+const tk=w.getComponent(id,'tank'),m=w.getComponent(id,'movement');if(!tk)return 0;
+let c=tk.config.camoFactor||.15;const spd=m?Math.abs(m.speed):0;
+if(spd<.3)c*=1.35;else if(spd<3)c*=.85;else c*=.45;
+if(Game.time-(tk.lastShotTime??-999)<4)c*=.12;
+if(Game.time-(tk.lastHitTime??-999)<3)c*=.2;
+return Utils.clamp(c,.02,.85);
+}
+function canSpot(w,obsId,tgtId){
+const oTk=w.getComponent(obsId,'tank'),tTk=w.getComponent(tgtId,'tank');
+if(!oTk||!tTk||!oTk.alive||!tTk.alive||oTk.team===tTk.team)return false;
+const oT=w.getComponent(obsId,'transform'),tT=w.getComponent(tgtId,'transform');if(!oT||!tT)return false;
+const dist=Utils.dist2D(oT.x,oT.z,tT.x,tT.z);
+if(dist<14)return true;
+const camo=getCamo(tgtId,w),spotDist=oTk.config.viewRange*(1-camo);
+if(dist>spotDist)return false;
+return hasLOS(oT.x,oT.z,tT.x,tT.z);
+}
+
+function createTankEntity(world,scene,typeKey,team,x,z,angle=0,isPlayer=false){
+const cfg=TANK_TYPES[typeKey],model=buildTankModel(cfg);
+model.root.position.set(x,0,z);model.root.rotation.y=Math.PI/2-angle;scene.add(model.root);
+const id=world.createEntity(),isEnemy=team==='red'&&!isPlayer;
+if(isEnemy)model.root.visible=false;
+world.addComponent(id,'transform',{x,y:0,z,angle,mesh:model.root});
+world.addComponent(id,'tank',{typeKey,config:cfg,team,isPlayer,model,alive:true,isVisible:!isEnemy,lastShotTime:-999,lastHitTime:-999});
+world.addComponent(id,'hp',{current:cfg.maxHp,max:cfg.maxHp});
+world.addComponent(id,'armor',{plates:JSON.parse(JSON.stringify(cfg.armor))});
+world.addComponent(id,'movement',{speed:0,desiredSpeed:0,currentTurn:0,maxSpeed:cfg.maxSpeed,reverseSpeed:cfg.reverseSpeed,acceleration:cfg.maxSpeed*1.8,braking:cfg.maxSpeed*3,traverseSpeed:cfg.traverse,radius:Math.max(cfg.hull.w,cfg.hull.d)*.42});
+world.addComponent(id,'weapon',{turretAngle:angle,desiredTurretAngle:angle,turretTraverseSpeed:cfg.turretTraverse,reload:0,reloadTime:1.8,currentShell:'AP'});
+world.addComponent(id,'collider',{radius:Math.max(cfg.hull.w,cfg.hull.d)*.42});
+return id;
+}
+
+function systemSpatialSync(dt,w,h){h.clear();for(const id of w.query('transform','collider')){const t=w.getComponent(id,'transform'),c=w.getComponent(id,'collider');h.insert(id,t.x,t.z,c.radius)}}
+function systemMovement(dt,w){
+for(const id of w.query('transform','movement','tank')){
+const t=w.getComponent(id,'transform'),m=w.getComponent(id,'movement'),tk=w.getComponent(id,'tank');if(!tk.alive)continue;
+const diff=m.desiredSpeed-m.speed;if(Math.abs(diff)>.05){const rate=diff>0?m.acceleration:m.braking,delta=Math.sign(diff)*rate*dt;m.speed+=Math.abs(delta)>Math.abs(diff)?diff:delta}else m.speed=m.desiredSpeed;
+m.speed=Utils.clamp(m.speed,-m.reverseSpeed,m.maxSpeed);
+const tf=Math.min(1,Math.abs(m.speed)/(m.maxSpeed*.3));t.angle+=m.currentTurn*m.traverseSpeed*(.35+.65*tf)*dt;
+const nx=t.x+Math.cos(t.angle)*m.speed*dt,nz=t.z+Math.sin(t.angle)*m.speed*dt;let blocked=false;
+for(const ob of Game.obstacles)if(Utils.dist2D(nx,nz,ob.x,ob.z)<m.radius+ob.radius){blocked=true;break}
+if(!blocked){for(const o of Game.spatialHash.query(nx,nz,m.radius+4)){if(o===id)continue;const ot=w.getComponent(o,'tank');if(!ot||!ot.alive)continue;const oT=w.getComponent(o,'transform'),oM=w.getComponent(o,'movement');const d=Utils.dist2D(nx,nz,oT.x,oT.z);if(d<m.radius+oM.radius){blocked=true;const p=(m.radius+oM.radius-d)*.5,ax=(oT.x-nx)/(d||1),az=(oT.z-nz)/(d||1);t.x-=ax*p;t.z-=az*p;oT.x+=ax*p;oT.z+=az*p;m.speed*=.5;break}}}
+if(!blocked){t.x=nx;t.z=nz}else m.speed*=.4;
+const b=Game.worldBounds;t.x=Utils.clamp(t.x,-b,b);t.z=Utils.clamp(t.z,-b,b);
+t.mesh.position.set(t.x,t.y,t.z);t.mesh.rotation.y=Math.PI/2-t.angle;
+const mdl=tk.model,wD=(m.speed*dt)/.85;if(mdl.wheels)for(const wh of mdl.wheels)wh.rotation.x+=wD;
+if(mdl.trackMeshes)for(const inst of mdl.trackMeshes)updateTrackInstances(inst,(m.speed*dt)/.4*.08);
+if(mdl.recoil>0){mdl.recoil=Math.max(0,mdl.recoil-dt*4.5);if(mdl.barrelGroup)mdl.barrelGroup.position.z=-mdl.recoil*.45}
+}}
+function systemTurret(dt,w){for(const id of w.query('tank','weapon')){const tk=w.getComponent(id,'tank');if(!tk.alive)continue;const wp=w.getComponent(id,'weapon'),t=w.getComponent(id,'transform');const diff=Utils.angleDiff(wp.turretAngle,wp.desiredTurretAngle),step=wp.turretTraverseSpeed*dt;if(Math.abs(diff)<=step)wp.turretAngle=wp.desiredTurretAngle;else wp.turretAngle+=Math.sign(diff)*step;wp.turretAngle=((wp.turretAngle+Math.PI)%(Math.PI*2))-Math.PI;if(tk.model.turretGroup)tk.model.turretGroup.rotation.y=t.angle-wp.turretAngle}}
+function systemReload(dt,w){for(const id of w.query('weapon')){const wp=w.getComponent(id,'weapon');if(wp.reload>0)wp.reload=Math.max(0,wp.reload-dt)}}
+function systemDeathCheck(dt,w){
+for(const id of w.query('tank','hp')){
+const tk=w.getComponent(id,'tank'),hp=w.getComponent(id,'hp');if(!tk.alive||hp.current>0)continue;
+tk.alive=false;const t=w.getComponent(id,'transform');
+Effects.explosion(new THREE.Vector3(t.x,1.5,t.z),0xff6600,38,1.3);AudioEngine.playExplosion();t.mesh.visible=false;
+if(tk.isPlayer)Game.onPlayerDeath();
+else{Game.kills++;Game.score+=500+Game.wave*100;Game.addReward(100,50);if(tk.isVisible)Game.logBattle(`💥 Уничтожен ${tk.config.name}`,'log-kill')}
+w.destroyEntity(id);
+}}
+
+function systemPlayerControl(dt,w){
+const pid=Game.playerEntity;if(!pid||Game.paused||Game.gameOver)return;
+const tk=w.getComponent(pid,'tank');if(!tk||!tk.alive)return;
+const m=w.getComponent(pid,'movement'),wp=w.getComponent(pid,'weapon'),t=w.getComponent(pid,'transform');
+let fwd=0,turn=0;
+if(Input.isMobile&&(Input.mobileMove.x||Input.mobileMove.y)){fwd=-Input.mobileMove.y;turn=Input.mobileMove.x}
+else{if(Input.isDown('w')||Input.isDown('ц'))fwd+=1;if(Input.isDown('s')||Input.isDown('ы'))fwd-=1;if(Input.isDown('a')||Input.isDown('ф'))turn-=1;if(Input.isDown('d')||Input.isDown('в'))turn+=1}
+m.desiredSpeed=fwd>0?m.maxSpeed*fwd:(fwd<0?m.reverseSpeed*fwd:0);m.currentTurn=Utils.clamp(turn,-1,1);
+Game.sniperMode=Input.mouse.rightDown||Input.isDown('shift')||Input.mobileSniper;
+document.getElementById('crosshair').classList.toggle('sniper',Game.sniperMode);
+document.getElementById('sniperState').textContent=Game.sniperMode?'СНАЙПЕРСКИЙ':'Обычный';
+if(Input.isMobile){let bd=9999,ba=wp.turretAngle;for(const id of w.query('tank','transform')){const et=w.getComponent(id,'tank');if(!et||!et.alive||et.team!=='red'||!et.isVisible)continue;const tr=w.getComponent(id,'transform'),d=Utils.dist2D(t.x,t.z,tr.x,tr.z);if(d<bd){bd=d;ba=Math.atan2(tr.z-t.z,tr.x-t.x)}}wp.desiredTurretAngle=ba}
+else{const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(Input.mouse.ndcX,Input.mouse.ndcY),Game.camera);const pl=new THREE.Plane(new THREE.Vector3(0,1,0),-(tk.config.hull.h+tk.config.hull.h*.55+.25)),pt=new THREE.Vector3();if(ray.ray.intersectPlane(pl,pt))wp.desiredTurretAngle=Math.atan2(pt.z-t.z,pt.x-t.x)}
+if(Input.wasPressed('1'))Game.selectShell('AP');if(Input.wasPressed('2'))Game.selectShell('APCR');if(Input.wasPressed('3'))Game.selectShell('HE');
+if(Input.wasPressed('u'))Game.toggleUpgradeMenu();if(Input.wasPressed('l'))Game.showLeaderboard();if(Input.wasPressed('g'))Game.toggleGarage();
+if((Input.mouse.down||Input.mobileFire)&&wp.reload<=0)Game.tryFire(pid);
+}
+
+const Effects={particles:[],
+explosion(pos,color=0xff6600,count=20,scale=1){for(let i=0;i<count;i++){const p=new THREE.Mesh(new THREE.SphereGeometry(.3+Math.random()*.45,5,5),new THREE.MeshBasicMaterial({color,transparent:true,opacity:1}));p.position.copy(pos);const vel=new THREE.Vector3((Math.random()-.5)*20,Math.random()*16+4,(Math.random()-.5)*20).multiplyScalar(scale);Game.scene.add(p);this.particles.push({mesh:p,vel,life:.8+Math.random()*.5,maxLife:1.3})}},
+update(dt){for(let i=this.particles.length-1;i>=0;i--){const p=this.particles[i];p.life-=dt;p.vel.y-=26*dt;p.mesh.position.addScaledVector(p.vel,dt);const k=Math.max(0,p.life/p.maxLife);p.mesh.material.opacity=k;p.mesh.scale.setScalar(Math.max(.05,k));if(p.mesh.position.y<.1){p.mesh.position.y=.1;p.vel.y*=-.35;p.vel.x*=.7;p.vel.z*=.7}if(p.life<=0){Game.scene.remove(p.mesh);this.particles.splice(i,1)}}}};
+
+const SHELL_TYPES={
+AP:{name:'AP',basePen:175,baseDamage:240,normalization:5,ricochetAngle:70,velocity:130,kind:'KE',slopeExp:1.4,caliber:100,color:0xffdd44,gravity:6},
+APCR:{name:'APCR',basePen:210,baseDamage:240,normalization:2,ricochetAngle:70,velocity:165,kind:'KE',slopeExp:1.4,caliber:100,color:0x44ddff,gravity:7},
+HE:{name:'HE',basePen:60,baseDamage:320,normalization:0,ricochetAngle:999,velocity:95,kind:'HE',slopeExp:1,caliber:100,color:0xff8844,gravity:5}};
+
+function determineHitZone(ta,ip,tp,ih,cfg){
+const hY=cfg.hull.h*1.55+.3,tY=(cfg.hull.h+cfg.hull.h*.55+.25)+cfg.turret.h*.7,isT=ih>hY&&ih<tY+.5,toA=Math.atan2(ip.z-tp.z,ip.x-tp.x),la=Math.abs(Utils.angleDiff(ta,toA));
+if(isT)return la<Utils.deg2rad(35)?'mantlet':'turret';
+if(la<Utils.deg2rad(60))return 'front';if(la>Utils.deg2rad(120))return 'rear';return 'side';
+}
+function computeImpactAngle(zone,sd,ta,pad){
+let pn;if(zone==='front')pn=ta;else if(zone==='rear')pn=ta+Math.PI;
+else if(zone==='side'){const sa=ta+Math.PI/2,d1=Math.abs(Utils.angleDiff(sa,sd+Math.PI)),d2=Math.abs(Utils.angleDiff(sa+Math.PI,sd+Math.PI));pn=d1<d2?sa:sa+Math.PI}
+else if(zone==='mantlet')pn=ta;else pn=sd+Math.PI;
+return Utils.clamp(Utils.rad2deg(Math.abs(Utils.angleDiff(pn,sd+Math.PI)))+pad,0,89);
+}
+function computeEffectiveArmor(nom,ang,exp){const r=Utils.deg2rad(Utils.clamp(ang,0,89)),c=Math.cos(r);if(c<.02)return 99999;return nom/Math.pow(c,exp)}
+function checkRicochet(sh,ang,nom,cal){if(sh.kind==='HE'||sh.ricochetAngle>=900)return false;if(cal>=nom*3)return false;return ang>=sh.ricochetAngle}
+function resolveHit(shell,zone,ang,plate){
+const nom=plate.thickness;
+if(checkRicochet(shell,ang,nom,shell.caliber))return{outcome:'ricochet',zone,impactAngle:Math.round(ang),effectiveArmor:0,penRoll:0,damage:0,shellName:shell.name};
+let norm=ang;if(shell.kind==='KE'){const bonus=(shell.caliber>=nom*3)?1.4:1;norm=Math.max(0,ang-shell.normalization*bonus)}
+const eff=computeEffectiveArmor(nom,norm,shell.slopeExp),pen=shell.basePen*(.75+Math.random()*.5);
+if(pen>=eff){const dmg=Math.round(shell.baseDamage*(.75+Math.random()*.5));return{outcome:'penetration',zone,impactAngle:Math.round(ang),effectiveArmor:Math.round(eff),penRoll:Math.round(pen),damage:dmg,shellName:shell.name}}
+if(shell.kind==='HE'){const partial=Math.max(0,Math.floor(shell.baseDamage*.5-eff*.8));return{outcome:'he_nonpen',zone,impactAngle:Math.round(ang),effectiveArmor:Math.round(eff),penRoll:Math.round(pen),damage:partial,shellName:shell.name}}
+return{outcome:'nonpenetration',zone,impactAngle:Math.round(ang),effectiveArmor:Math.round(eff),penRoll:Math.round(pen),damage:0,shellName:shell.name};
+}
+function getZoneName(z){return{front:'лоб',side:'борт',rear:'корма',turret:'башня',mantlet:'маска'}[z]||z}
+
+const ShellSystem={
+spawn(w,scene,shooterId,type,origin,dir){
+const data=SHELL_TYPES[type];if(!data)return;
+const mesh=new THREE.Mesh(new THREE.SphereGeometry(.32,8,8),new THREE.MeshStandardMaterial({color:data.color,emissive:data.color,emissiveIntensity:1.8}));
+mesh.position.copy(origin);scene.add(mesh);
+const trail=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,2,4),new THREE.MeshBasicMaterial({color:data.color,transparent:true,opacity:.4}));mesh.add(trail);
+const id=w.createEntity();
+w.addComponent(id,'shell',{data,mesh,trail,shooterId});
+w.addComponent(id,'shellPhysics',{pos:origin.clone(),vel:dir.clone().normalize().multiplyScalar(data.velocity),gravity:data.gravity,life:5});
+},
+update(dt,w){
+for(const id of w.query('shell','shellPhysics')){
+const sh=w.getComponent(id,'shell'),ph=w.getComponent(id,'shellPhysics');
+ph.vel.y-=ph.gravity*dt;ph.pos.addScaledVector(ph.vel,dt);ph.life-=dt;sh.mesh.position.copy(ph.pos);
+if(ph.vel.length()>.1){const dir=ph.vel.clone().normalize();sh.trail.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);sh.trail.position.copy(dir.clone().multiplyScalar(-1))}
+let hit=false;
+for(const targetId of Game.spatialHash.query(ph.pos.x,ph.pos.z,3.5)){
+if(targetId===sh.shooterId)continue;
+const tt=w.getComponent(targetId,'tank');if(!tt||!tt.alive)continue;
+const sT=w.getComponent(sh.shooterId,'tank');if(sT&&sT.team===tt.team)continue;
+const t=w.getComponent(targetId,'transform'),m=w.getComponent(targetId,'movement');
+if(Utils.dist2D(ph.pos.x,ph.pos.z,t.x,t.z)<m.radius+.6&&ph.pos.y<tt.config.hull.h*1.55+2&&ph.pos.y>0){
+this._applyHit(w,targetId,sh,ph);Game.scene.remove(sh.mesh);w.destroyEntity(id);hit=true;break;
+}}
+if(hit)continue;
+if(ph.pos.y<=.1){Effects.explosion(ph.pos,sh.data.color,8,.4);Game.scene.remove(sh.mesh);w.destroyEntity(id);continue}
+let hOb=false;
+for(const ob of Game.obstacles)if(Utils.dist2D(ph.pos.x,ph.pos.z,ob.x,ob.z)<ob.radius+.3&&ph.pos.y<4){Effects.explosion(ph.pos,0x888888,6,.5);Game.scene.remove(sh.mesh);w.destroyEntity(id);hOb=true;break}
+if(hOb)continue;
+if(ph.life<=0||ph.pos.y<-5){Game.scene.remove(sh.mesh);w.destroyEntity(id)}
+}},
+_applyHit(w,targetId,sh,ph){
+const tk=w.getComponent(targetId,'tank'),t=w.getComponent(targetId,'transform'),armor=w.getComponent(targetId,'armor'),hp=w.getComponent(targetId,'hp');
+if(!tk||!tk.alive)return;
+tk.lastHitTime=Game.time;
+const shellData={...sh.data};
+if(sh.shooterId===Game.playerEntity){shellData.basePen*=Game.upgrades.gun;shellData.baseDamage*=Game.upgrades.gun}
+const sDir=Math.atan2(ph.vel.z,ph.vel.x),zone=determineHitZone(t.angle,ph.pos,new THREE.Vector3(t.x,0,t.z),ph.pos.y,tk.config);
+const plate=armor.plates[zone]||armor.plates.side,ang=computeImpactAngle(zone,sDir,t.angle,plate.angle),r=resolveHit(shellData,zone,ang,plate);
+const name=tk.config.name,sn=shellData.name;
+if(r.outcome==='ricochet'){Effects.explosion(ph.pos,0xffaa00,8,.5);AudioEngine.playRicochet();Game.logBattle(`💢 Рикошет! ${sn} → ${name}`,'log-ricochet');if(tk.isPlayer)Game.showHitMarker('ricochet')}
+else if(r.outcome==='penetration'){hp.current-=r.damage;if(sh.shooterId===Game.playerEntity){Game.totalDamage+=r.damage;Game.addReward(0,Math.round(r.damage/5))}Effects.explosion(ph.pos,0xff4400,14,.7);AudioEngine.playHit();Game.logBattle(`✅ Пробитие! ${sn} → ${name} · ${r.damage} урона (${getZoneName(zone)}, ${r.effectiveArmor}мм)`,'log-pen');if(tk.isPlayer){Game.showHitMarker('pen');Game.flashDamageVignette()}}
+else if(r.outcome==='he_nonpen'){hp.current-=r.damage;if(sh.shooterId===Game.playerEntity){Game.totalDamage+=r.damage;Game.addReward(0,Math.round(r.damage/5))}Effects.explosion(ph.pos,0xff8844,20,1);AudioEngine.playHit();Game.logBattle(`🟠 HE: ${r.damage} урона → ${name}`,'log-nonpen');if(tk.isPlayer){Game.showHitMarker('nonpen');Game.flashDamageVignette()}}
+else{Effects.explosion(ph.pos,0x888888,6,.5);AudioEngine.playHit();Game.logBattle(`❌ Не пробил! ${sn} → ${name} (${getZoneName(zone)}, ${r.effectiveArmor}мм)`,'log-nonpen');if(tk.isPlayer)Game.showHitMarker('nonpen')}
+}};
+
+function systemVisibility(dt,w){
+const pid=Game.playerEntity;if(!pid)return;
+const pTk=w.getComponent(pid,'tank');if(!pTk||!pTk.alive)return;
+for(const id of w.query('tank','transform')){
+const tk=w.getComponent(id,'tank');if(!tk.alive)continue;
+const t=w.getComponent(id,'transform'),mdl=tk.model;
+if(tk.team==='red'){
+const vis=canSpot(w,pid,id);
+tk.isVisible=vis;
+t.mesh.visible=vis;
+if(mdl.hpBar)mdl.hpBar.visible=vis;
+}else{tk.isVisible=true;t.mesh.visible=true;if(mdl.hpBar)mdl.hpBar.visible=false}
+}
+let spotters=0;
+for(const id of w.query('tank','transform')){
+const tk=w.getComponent(id,'tank');if(!tk||!tk.alive||tk.team!=='red')continue;
+if(canSpot(w,id,pid))spotters++;
+}
+Game.isSpotted=spotters>0;
+Game.spottersCount=spotters;
+}
+
+const Minimap={
+init(){this.canvas=document.getElementById('minimap');this.ctx=this.canvas.getContext('2d')},
+render(world){
+if(!this.ctx)return;
+const ctx=this.ctx,s=this.canvas.width,half=Game.worldBounds+50,scale=s/(half*2);
+ctx.clearRect(0,0,s,s);ctx.fillStyle='#182818';ctx.fillRect(0,0,s,s);
+ctx.strokeStyle='rgba(255,255,255,0.08)';
+for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(i*s/4,0);ctx.lineTo(i*s/4,s);ctx.stroke();ctx.beginPath();ctx.moveTo(0,i*s/4);ctx.lineTo(s,i*s/4);ctx.stroke()}
+ctx.fillStyle='rgba(90,120,90,0.55)';
+for(const ob of Game.obstacles){ctx.beginPath();ctx.arc((ob.x+half)*scale,(ob.z+half)*scale,Math.max(1.5,ob.radius*scale*1.5),0,Math.PI*2);ctx.fill()}
+for(const id of world.query('tank','transform')){
+const tk=world.getComponent(id,'tank'),t=world.getComponent(id,'transform');if(!tk.alive)continue;
+const px=(t.x+half)*scale,pz=(t.z+half)*scale;
+if(tk.isPlayer){
+ctx.save();ctx.translate(px,pz);ctx.rotate(t.angle+Math.PI/2);ctx.fillStyle='#3498db';ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(4.5,5);ctx.lineTo(-4.5,5);ctx.closePath();ctx.fill();ctx.restore();
+ctx.strokeStyle='rgba(52,152,219,0.3)';ctx.beginPath();ctx.arc(px,pz,tk.config.viewRange*scale,0,Math.PI*2);ctx.stroke();
+}else if(tk.team==='red'&&tk.isVisible){
+ctx.save();ctx.translate(px,pz);ctx.rotate(t.angle+Math.PI/2);ctx.fillStyle='#e74c3c';ctx.beginPath();ctx.moveTo(0,-5);ctx.lineTo(3.5,4);ctx.lineTo(-3.5,4);ctx.closePath();ctx.fill();ctx.restore();
+}
+}
+}};
+
+function systemAI(dt,w){
+if(Game.paused||Game.gameOver)return;
+const pid=Game.playerEntity;if(!pid)return;
+const pTk=w.getComponent(pid,'tank'),pT=w.getComponent(pid,'transform');
+if(!pTk||!pTk.alive||!pT){for(const id of w.query('ai'))w.getComponent(id,'ai').state='idle';return}
+for(const id of w.query('tank','movement','weapon','transform','ai')){
+const tk=w.getComponent(id,'tank');if(!tk.alive||tk.isPlayer)continue;
+const m=w.getComponent(id,'movement'),wp=w.getComponent(id,'weapon'),t=w.getComponent(id,'transform'),ai=w.getComponent(id,'ai');
+const canSee=canSpot(w,id,pid);
+if(!canSee){
+ai.state='chase';
+let tx=(ai.lastX??0),tz=(ai.lastZ??0);
+if(Game.time-(ai.lastSeen??-999)>10){tx=0;tz=0}
+const ddx=tx-t.x,ddz=tz-t.z,d2=Math.hypot(ddx,ddz);
+if(d2>16){const a2=Math.atan2(ddz,ddx),ad=Utils.angleDiff(t.angle,a2);m.currentTurn=Math.sign(ad)*.7;m.desiredSpeed=m.maxSpeed*(Math.abs(ad)<.9?.8:.3)}
+else{m.desiredSpeed=0;m.currentTurn=Math.sin(performance.now()*.0007+id)*.5}
+wp.desiredTurretAngle=t.angle;continue;
+}
+ai.lastX=pT.x;ai.lastZ=pT.z;ai.lastSeen=Game.time;
+const dx=pT.x-t.x,dz=pT.z-t.z,dist=Math.hypot(dx,dz),targetAngle=Math.atan2(dz,dx),angDiff=Utils.angleDiff(t.angle,targetAngle);
+wp.desiredTurretAngle=targetAngle;
+ai.decisionTimer-=dt;
+if(ai.decisionTimer<=0){ai.decisionTimer=.4;const hp=w.getComponent(id,'hp'),pct=hp?hp.current/hp.max:1;if(pct<.25)ai.state='retreat';else if(dist>90)ai.state='approach';else if(dist<30)ai.state='retreat';else ai.state='engage'}
+if(ai.state==='approach'){if(Math.abs(angDiff)>Utils.deg2rad(25)){m.currentTurn=Math.sign(angDiff);m.desiredSpeed=m.maxSpeed*.25}else{m.currentTurn=Math.sign(angDiff)*.3;m.desiredSpeed=m.maxSpeed}}
+else if(ai.state==='engage'){m.desiredSpeed=0;m.currentTurn=0;if(Math.abs(Utils.angleDiff(wp.turretAngle,wp.desiredTurretAngle))<Utils.deg2rad(4)&&wp.reload<=0)fireAIShell(w,id,wp,tk,t,dist)}
+else if(ai.state==='retreat'){if(Math.abs(angDiff)>Utils.deg2rad(15)){m.currentTurn=Math.sign(angDiff);m.desiredSpeed=0}else{m.currentTurn=0;m.desiredSpeed=-m.reverseSpeed}if(Math.abs(Utils.angleDiff(wp.turretAngle,wp.desiredTurretAngle))<Utils.deg2rad(5)&&wp.reload<=0)fireAIShell(w,id,wp,tk,t,dist)}
+}}
+
+function fireAIShell(w,id,wp,tk,t,dist){
+if(!canSpot(w,id,Game.playerEntity))return;
+wp.reload=wp.reloadTime;tk.lastShotTime=Game.time;
+const oY=tk.config.hull.h+tk.config.hull.h*.55+.25,off=tk.config.gunLen+.55;
+const origin=new THREE.Vector3(t.x+Math.cos(wp.turretAngle)*off,oY,t.z+Math.sin(wp.turretAngle)*off);
+const dir=new THREE.Vector3(Math.cos(wp.turretAngle),0,Math.sin(wp.turretAngle));
+let shell='AP';if(dist<40&&Math.random()<.5)shell='HE';else if(dist>100&&Math.random()<.6)shell='APCR';
+ShellSystem.spawn(w,Game.scene,id,shell,origin,dir);
+Effects.explosion(origin,0xffaa00,5,.35);
+if(tk.model)tk.model.recoil=1;
+AudioEngine.playShoot();
+}
+
+function systemAIVisual(dt,w){
+for(const id of w.query('tank','ai')){
+const tk=w.getComponent(id,'tank'),hp=w.getComponent(id,'hp');if(!tk.alive||tk.isPlayer)continue;
+const mdl=tk.model;
+if(mdl.hpBar){
+mdl.hpBar.visible=tk.isVisible;
+if(tk.isVisible&&hp){
+const pct=Math.max(0,hp.current/hp.max);
+mdl.hpFill.scale.x=Math.max(.001,pct);
+mdl.hpFill.position.x=-1.24*(1-pct);
+mdl.hpFill.material.color.setHex(pct>.5?0x2ecc71:(pct>.25?0xf1c40f:0xe74c3c));
+mdl.hpBar.lookAt(Game.camera.position);
+}
+}
+}
+}
+
+// ===== GAME =====
+const Game={
+scene:null,renderer:null,camera:null,sunLight:null,obstacles:[],worldBounds:700,
+ecs:null,spatialHash:null,clock:null,fixedDt:1/60,accumulator:0,running:false,paused:false,time:0,
+playerEntity:null,wave:1,score:0,kills:0,totalDamage:0,gameOver:false,waveClearing:false,waveCooldown:0,
+cameraCtrl:null,isSpotted:false,spottersCount:0,sniperMode:false,credits:1000,xp:0,upgrades:{gun:1,engine:1,armor:1},
+ownedTanks:['T-62A','T-34-85'],selectedTank:'T-62A',scoreSubmitted:false,
+
+init(){
+this.loadProgress();
+this.setLoad(.1,'Сцена...');this._initThree();
+this.setLoad(.25,'ECS...');this._initECS();
+this.setLoad(.4,'Мир...');this._createWorld();Minimap.init();
+this.setLoad(.65,'Сборка 3D-танков...');this._spawnInitial();
+this.setLoad(1,'Готово!');this.updateEcoHUD();
+setTimeout(()=>this._start(),200);
+},
+setLoad(p,s){const f=document.getElementById('loadingFill'),t=document.getElementById('loadingStatus');if(f)f.style.width=p*100+'%';if(t)t.textContent=s},
+
+_initThree(){
+this.scene=new THREE.Scene();
+this.scene.background=new THREE.Color(0x87aabb);
+this.scene.fog=new THREE.Fog(0x87aabb,300,1000);
+this.camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,3000);
+this.renderer=new THREE.WebGLRenderer({antialias:true});
+this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+this.renderer.setSize(innerWidth,innerHeight);
+this.renderer.shadowMap.enabled=true;
+this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
+this.renderer.toneMappingExposure=1.05;
+this.renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.body.appendChild(this.renderer.domElement);
+this.cameraCtrl=new CameraController(this.camera);
+Input.init();
+addEventListener('resize',()=>{this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();this.renderer.setSize(innerWidth,innerHeight)});
+this.scene.add(new THREE.AmbientLight(0xffffff,.55),new THREE.HemisphereLight(0xaaccff,0x445544,.55));
+const sun=new THREE.DirectionalLight(0xfff2dd,1.2);
+sun.position.set(90,140,60);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-400;sun.shadow.camera.right=400;sun.shadow.camera.top=400;sun.shadow.camera.bottom=-400;sun.shadow.camera.far=700;
+this.scene.add(sun,sun.target);this.sunLight=sun;
+},
+
+_initECS(){
+this.ecs=new ECSWorld();this.spatialHash=new SpatialHash(16);
+this.ecs.addSystem('sp',(dt,w)=>systemSpatialSync(dt,w,this.spatialHash),5);
+this.ecs.addSystem('in',(dt,w)=>systemPlayerControl(dt,w),10);
+this.ecs.addSystem('ai',(dt,w)=>systemAI(dt,w),15);
+this.ecs.addSystem('mv',(dt,w)=>systemMovement(dt,w),20);
+this.ecs.addSystem('tr',(dt,w)=>systemTurret(dt,w),30);
+this.ecs.addSystem('rl',(dt,w)=>systemReload(dt,w),40);
+this.ecs.addSystem('sh',(dt,w)=>ShellSystem.update(dt,w),50);
+this.ecs.addSystem('vs',(dt,w)=>systemVisibility(dt,w),70);
+this.ecs.addSystem('av',(dt,w)=>systemAIVisual(dt,w),80);
+this.ecs.addSystem('dt',(dt,w)=>systemDeathCheck(dt,w),90);
+},
+
+_createWorld(){
+const geo=new THREE.PlaneGeometry(1600,1600,80,80),pos=geo.attributes.position,cols=[];
+for(let i=0;i<pos.count;i++){
+const x=pos.getX(i),y=pos.getY(i),dist=Math.hypot(x,y);let h=0;
+if(dist>180){const f=Math.min(1,(dist-180)/400);h=(Math.sin(x*.03)*Math.cos(y*.04)*3+Math.sin(x*.07+y*.05)*1.5)*f}
+pos.setZ(i,h);const c=new THREE.Color(),t=Utils.clamp(h/3,-1,1);
+if(t<0)c.setHSL(.28,.35,.28+t*.05);else c.setHSL(.27,.3,.3+t*.08);
+cols.push(c.r,c.g,c.b);
+}
+geo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));geo.computeVertexNormals();
+const gr=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95}));
+gr.rotation.x=-Math.PI/2;gr.receiveShadow=true;this.scene.add(gr);
+const grid=new THREE.GridHelper(1600,160,0x2a4a2a,0x2a4a2a);
+grid.position.y=.05;grid.material.opacity=.2;grid.material.transparent=true;this.scene.add(grid);
+
+const tMat=new THREE.MeshStandardMaterial({color:0x2d5a2d,roughness:.9});
+const trMat=new THREE.MeshStandardMaterial({color:0x4a3520,roughness:.95});
+const rMat=new THREE.MeshStandardMaterial({color:0x6a6a6a,roughness:.85});
+const g=new THREE.Group();this.obstacles=[];
+for(let i=0;i<160;i++){
+const a=Math.random()*6.28,r=70+Math.random()*580,x=Math.cos(a)*r,z=Math.sin(a)*r;
+if(Math.random()<.6){
+const th=2+Math.random()*1.5,tr=new THREE.Mesh(new THREE.CylinderGeometry(.35,.5,th,5),trMat);
+tr.position.set(x,th/2,z);g.add(tr);
+const ch=4+Math.random()*3,cr=new THREE.Mesh(new THREE.ConeGeometry(2.2+Math.random(),ch,7),tMat);
+cr.position.set(x,th+ch/2,z);g.add(cr);
+this.obstacles.push({x,z,radius:1.1,type:'tree'});
+}else{
+const s=1.5+Math.random()*2.5,rk=new THREE.Mesh(new THREE.BoxGeometry(s,s*.7,s),rMat);
+rk.position.set(x,s*.35,z);g.add(rk);
+this.obstacles.push({x,z,radius:s*.65,type:'rock'});
+}
+}
+this.scene.add(g);
+},
+
+_spawnInitial(){
+this.playerEntity=createTankEntity(this.ecs,this.scene,this.selectedTank,'blue',0,0,0,true);
+const tk=this.ecs.getComponent(this.playerEntity,'tank'),hp=this.ecs.getComponent(this.playerEntity,'hp');
+if(tk&&hp){const bonus=Math.max(0,(this.upgrades.armor-1)*1000);hp.max+=bonus;hp.current=hp.max;tk.config.maxHp=hp.max}
+this.applyEngineUpg();this.spawnWave();
+},
+
+spawnWave(){
+const count=2+this.wave,types=['T-54','T-34-85','Tiger','IS-7'];
+for(let i=0;i<count;i++){
+let x,z,ok=false,tries=0;
+while(!ok&&tries<40){const a=Math.random()*6.28,d=280+Math.random()*320;x=Math.cos(a)*d;z=Math.sin(a)*d;ok=true;for(const ob of this.obstacles)if(Utils.dist2D(x,z,ob.x,ob.z)<ob.radius+4){ok=false;break}tries++}
+const type=types[Math.floor(Math.random()*types.length)];
+const eid=createTankEntity(this.ecs,this.scene,type,'red',x,z,Math.atan2(-z,-x),false);
+this.ecs.addComponent(eid,'ai',{state:'approach',decisionTimer:Math.random()*.4,lastX:0,lastZ:0,lastSeen:-999});
+}
+this.showCenter(`ВОЛНА ${this.wave}`,2);
+this.logBattle(`⚠ Волна ${this.wave}: ${count} противников`,'');
+if(this.wave>1)this.addReward(500,250);
+},
+
+_start(){document.getElementById('loading').classList.add('hide');this.clock=new THREE.Clock();this.running=true;this.accumulator=0;requestAnimationFrame(this._loop.bind(this))},
+
+_loop(){
+requestAnimationFrame(this._loop.bind(this));if(!this.running)return;
+const rawDt=Math.min(this.clock.getDelta(),.1);
+if(!this.paused){this.accumulator+=rawDt;let s=0;while(this.accumulator>=this.fixedDt&&s<5){this._fixedUpdate(this.fixedDt);this.accumulator-=this.fixedDt;s++}}
+Effects.update(rawDt);Minimap.render(this.ecs);this.renderer.render(this.scene,this.camera);
+this._updateCamera(rawDt);
+const det=document.getElementById('detectedIndicator');
+const showDet=this.isSpotted&&!this.gameOver&&!this.paused;
+det.classList.toggle('show',showDet);
+if(showDet)det.textContent=`⚠ ОБНАРУЖЕН (${this.spottersCount}) ⚠`;
+Input.endFrame();
+},
+
+_fixedUpdate(dt){
+if(this.paused||this.gameOver)return;
+this.time+=dt;this.ecs.update(dt);
+let alive=0;
+for(const id of this.ecs.query('tank')){const tk=this.ecs.getComponent(id,'tank');if(tk&&tk.alive&&tk.team==='red')alive++}
+if(alive===0&&!this.waveClearing){this.waveClearing=true;this.waveCooldown=0;this.logBattle('✓ Волна зачищена!','log-pen')}
+if(this.waveClearing){this.waveCooldown+=dt;if(this.waveCooldown>2.5){this.wave++;this.waveClearing=false;this.spawnWave()}}
+this.updateHUD();
+},
+
+_updateCamera(dt){
+if(!this.playerEntity)return;
+const t=this.ecs.getComponent(this.playerEntity,'transform');if(!t)return;
+this.cameraCtrl.setTarget(t.x,t.z);this.cameraCtrl.update(dt,t.angle,this.sniperMode);
+if(this.sunLight){this.sunLight.position.set(t.x+90,140,t.z+60);this.sunLight.target.position.set(t.x,0,t.z);this.sunLight.target.updateMatrixWorld()}
+},
+
+updateHUD(){
+if(!this.playerEntity)return;
+const hp=this.ecs.getComponent(this.playerEntity,'hp'),w=this.ecs.getComponent(this.playerEntity,'weapon'),tk=this.ecs.getComponent(this.playerEntity,'tank');
+if(hp&&tk){document.getElementById('hpBar').style.width=(Math.max(0,hp.current/hp.max)*100)+'%';document.getElementById('hpText').textContent=`${Math.max(0,Math.round(hp.current))} / ${hp.max}`;document.getElementById('tankName').textContent=`${tk.config.name} (${tk.config.class})`}
+if(w){document.getElementById('reloadBar').style.width=(w.reload>0?(1-w.reload/w.reloadTime)*100:100)+'%';document.getElementById('reloadText').textContent=w.reload>0?'ЗАРЯЖАЕТСЯ':'ГОТОВ'}
+document.getElementById('scoreVal').textContent=this.score;
+document.getElementById('killsVal').textContent=this.kills;
+document.getElementById('waveVal').textContent=this.wave;
+document.getElementById('enemyCountVal').textContent=this.ecs.query('tank').filter(id=>{const tk=this.ecs.getComponent(id,'tank');return tk&&tk.alive&&tk.team==='red'&&tk.isVisible}).length;
+},
+
+loadProgress(){
+try{
+const saved=localStorage.getItem('tankGameProgress_v8')||localStorage.getItem('tankGameProgress_v7');
+if(saved){const d=JSON.parse(saved);this.credits=d.credits??1000;this.xp=d.xp??0;this.upgrades=d.upgrades||{gun:1,engine:1,armor:1};if(Array.isArray(d.ownedTanks)&&d.ownedTanks.length)this.ownedTanks=d.ownedTanks;if(d.selectedTank&&TANK_TYPES[d.selectedTank])this.selectedTank=d.selectedTank}
+if(!this.ownedTanks.includes(this.selectedTank))this.selectedTank=this.ownedTanks[0];
+const sn=localStorage.getItem('tankPlayerName');if(sn)document.getElementById('playerNameInput').value=sn;
+}catch(e){}
+},
+saveProgress(){try{localStorage.setItem('tankGameProgress_v8',JSON.stringify({credits:this.credits,xp:this.xp,upgrades:this.upgrades,ownedTanks:this.ownedTanks,selectedTank:this.selectedTank}))}catch(e){}},
+
+toggleGarage(){this.paused=!this.paused;document.getElementById('garageModal').classList.toggle('show',this.paused);if(this.paused)this.renderGarage()},
+renderGarage(){
+const grid=document.getElementById('garageGrid');document.getElementById('garageCredits').textContent=`${Math.round(this.credits)} 💰`;grid.innerHTML='';
+for(const[key,cfg]of Object.entries(TANK_TYPES)){
+const owned=this.ownedTanks.includes(key),selected=this.selectedTank===key;
+const card=document.createElement('div');card.className='tankCard'+(owned?' owned':'')+(selected?' selected':'');
+card.innerHTML=`<h3>${cfg.name}</h3><div class="cls">${cfg.class} · ${cfg.gun}</div><div class="tankStats">HP: ${cfg.maxHp}<br>Скорость: ${cfg.maxSpeed} м/с<br>Лоб: ${cfg.armor.front.thickness} мм / ${cfg.armor.front.angle}°<br>Борт: ${cfg.armor.side.thickness} мм</div>${owned?`<div class="tankPrice" style="color:#2ecc71">В ангаре</div>`:`<div class="tankPrice">${cfg.price} 💰</div>`}<button class="upg-btn" style="width:100%">${owned?(selected?'✅ Выбран':'Выбрать'):'Купить'}</button>`;
+card.querySelector('button').onclick=()=>{
+if(owned){if(!selected){this.selectedTank=key;this.saveProgress();setTimeout(()=>location.reload(),200)}}
+else{if(this.credits>=cfg.price){this.credits-=cfg.price;this.ownedTanks.push(key);this.selectedTank=key;this.updateEcoHUD();this.saveProgress();this.renderGarage()}else alert('Недостаточно кредитов! Нужно ещё '+(cfg.price-this.credits)+' 💰')}
+};
+grid.appendChild(card);
+}
+},
+
+addReward(c,xp){this.credits+=c;this.xp+=xp;if(c>0)this.floatText(`+${c} 💰`,'reward-credits');if(xp>0)this.floatText(`+${xp} ⭐`,'reward-xp');this.updateEcoHUD();this.saveProgress()},
+floatText(txt,cls){const l=document.getElementById('rewardsList'),e=document.createElement('div');e.className=`reward-item ${cls}`;e.textContent=txt;l.appendChild(e);setTimeout(()=>e.remove(),2000)},
+updateEcoHUD(){document.getElementById('creditsVal').textContent=`${Math.round(this.credits)} 💰`;document.getElementById('xpVal').textContent=`${Math.round(this.xp)} ⭐`},
+
+toggleUpgradeMenu(){this.paused=!this.paused;document.getElementById('upgradeMenu').classList.toggle('show',this.paused);if(this.paused){document.getElementById('btnUpgGun').disabled=this.credits<5000||this.upgrades.gun>=1.3;document.getElementById('btnUpgEngine').disabled=this.credits<3000||this.upgrades.engine>=1.4;document.getElementById('btnUpgArmor').disabled=this.credits<4000;document.getElementById('upgGunDesc').textContent=`+10% к пробитию/урону (ур. ${this.upgrades.gun.toFixed(1)})`;document.getElementById('upgEngineDesc').textContent=`+15% к скорости (ур. ${this.upgrades.engine.toFixed(1)})`}},
+buyUpgrade(type){
+if(type==='gun'&&this.credits>=5000&&this.upgrades.gun<1.3){this.credits-=5000;this.upgrades.gun=Math.round((this.upgrades.gun+.1)*10)/10}
+else if(type==='engine'&&this.credits>=3000&&this.upgrades.engine<1.4){this.credits-=3000;this.upgrades.engine=Math.round((this.upgrades.engine+.15)*100)/100;this.applyEngineUpg()}
+else if(type==='armor'&&this.credits>=4000){this.credits-=4000;this.upgrades.armor+=.2;const hp=this.ecs.getComponent(this.playerEntity,'hp'),tk=this.ecs.getComponent(this.playerEntity,'tank');if(hp&&tk){hp.max+=200;hp.current+=200;tk.config.maxHp+=200}}
+this.updateEcoHUD();this.saveProgress();this.toggleUpgradeMenu();this.toggleUpgradeMenu();
+},
+applyEngineUpg(){if(!this.playerEntity)return;const m=this.ecs.getComponent(this.playerEntity,'movement'),tk=this.ecs.getComponent(this.playerEntity,'tank');if(m&&tk){m.maxSpeed=tk.config.maxSpeed*this.upgrades.engine;m.acceleration=m.maxSpeed*1.8}},
+
+showCenter(t,d){const e=document.getElementById('centerMsg');e.textContent=t;e.classList.add('show');clearTimeout(this._ct);this._ct=setTimeout(()=>e.classList.remove('show'),d*1000)},
+logBattle(html,cls){const l=document.getElementById('battleLog'),d=document.createElement('div');d.className='entry '+(cls||'');d.innerHTML=html;l.appendChild(d);while(l.children.length>5)l.removeChild(l.firstChild);setTimeout(()=>d.parentNode&&d.parentNode.removeChild(d),3000)},
+showHitMarker(t){const e=document.getElementById('hitMarker');e.className='active '+t;clearTimeout(this._ht);this._ht=setTimeout(()=>e.className='',350)},
+flashDamageVignette(){const e=document.getElementById('damageVignette');e.style.opacity='1';clearTimeout(this._dt);this._dt=setTimeout(()=>e.style.opacity='0',200)},
+selectShell(t){const w=this.ecs.getComponent(this.playerEntity,'weapon');if(w)w.currentShell=t;document.querySelectorAll('.ammoBtn').forEach(b=>b.classList.toggle('active',b.dataset.shell===t))},
+
+tryFire(id){
+const w=this.ecs.getComponent(id,'weapon');if(!w||w.reload>0)return;
+const tk=this.ecs.getComponent(id,'tank'),t=this.ecs.getComponent(id,'transform');if(!tk||!tk.alive||!t)return;
+w.reload=w.reloadTime;tk.lastShotTime=this.time;
+const oY=tk.config.hull.h+tk.config.hull.h*.55+.25,off=tk.config.gunLen+.65;
+const origin=new THREE.Vector3(t.x+Math.cos(w.turretAngle)*off,oY,t.z+Math.sin(w.turretAngle)*off),dir=new THREE.Vector3(Math.cos(w.turretAngle),0,Math.sin(w.turretAngle));
+ShellSystem.spawn(this.ecs,this.scene,id,w.currentShell,origin,dir);
+Effects.explosion(origin,0xffaa00,7,.45);
+if(tk.model)tk.model.recoil=1;
+AudioEngine.playShoot();
+},
+
+onPlayerDeath(){
+this.gameOver=true;
+document.getElementById('finalScore').textContent=this.score;
+document.getElementById('finalKills').textContent=this.kills;
+document.getElementById('finalWave').textContent=this.wave;
+document.getElementById('finalDamage').textContent=this.totalDamage;
+document.getElementById('gameOver').classList.add('show');
+AudioEngine.playExplosion();this.scoreSubmitted=false;
+const b=document.getElementById('btnSubmitScore');b.disabled=false;b.textContent='🏆 ОТПРАВИТЬ РЕКОРД';
+},
+
+async showLeaderboard(){
+this.paused=true;document.getElementById('leaderboardModal').classList.add('show');
+const body=document.getElementById('lbBody');body.innerHTML='<tr><td colspan="5" style="text-align:center;">Загрузка...</td></tr>';
+try{
+const{data,error}=await supabase.from('leaderboard').select('name, score, wave, kills').order('score',{ascending:false}).limit(15);
+if(error)throw error;
+body.innerHTML=(!data||!data.length)?'<tr><td colspan="5" style="text-align:center;">Пока нет рекордов!</td></tr>':data.map((r,i)=>`<tr class="${i===0?'gold':i===1?'silver':i===2?'bronze':''}"><td>${i+1}</td><td>${Utils.escapeHtml(r.name)}</td><td>${r.score}</td><td>${r.wave}</td><td>${r.kills}</td></tr>`).join('');
+}catch(e){body.innerHTML='<tr><td colspan="5" style="text-align:center;color:#e74c3c;">Ошибка сети.</td></tr>'}
+},
+hideLeaderboard(){this.paused=false;document.getElementById('leaderboardModal').classList.remove('show')},
+
+async submitScore(){
+if(this.scoreSubmitted)return;
+const name=(document.getElementById('playerNameInput').value||'Танкист').trim().substring(0,15);
+localStorage.setItem('tankPlayerName',name);
+const b=document.getElementById('btnSubmitScore');b.disabled=true;b.textContent='ОТПРАВКА...';
+try{
+const{error}=await supabase.from('leaderboard').insert([{name,score:this.score,wave:this.wave,kills:this.kills}]);
+if(error)throw error;
+this.scoreSubmitted=true;b.textContent='✅ СОХРАНЁН!';
+setTimeout(()=>{document.getElementById('gameOver').classList.remove('show');this.showLeaderboard()},500);
+}catch(e){b.disabled=false;b.textContent='❌ ОШИБКА. ПОВТОРИТЬ'}
+},
+restart(){location.reload()}
+};
+
+window.Game=Game;
+Game.init();
+</script>
+</body>
+</html>
