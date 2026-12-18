@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Танковый бой 3D — GLB модель</title>
+<title>Танковый бой 3D — GLB Авторазрез башни</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-user-select:none}
 html,body{width:100%;height:100%;overflow:hidden;background:#000;touch-action:none;font-family:'Segoe UI',Arial,sans-serif;color:#fff}
@@ -207,7 +207,7 @@ rad2deg:r=>r*180/Math.PI,
 escapeHtml:s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))
 };
 
-// ===== ТЕКСТУРЫ ДЛЯ ПРОЦЕДУРНЫХ =====
+// ===== ТЕКСТУРЫ =====
 function hexStr(h){const c=new THREE.Color(h);return`rgb(${Math.round(c.r*255)},${Math.round(c.g*255)},${Math.round(c.b*255)})`}
 function makeCamoTexture(colors){
 const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
@@ -230,7 +230,7 @@ return t;
 }
 const BumpTex=makeBumpTexture();
 
-// ===== КОНФИГИ 5 ТАНКОВ =====
+// ===== КОНФИГИ ТАНКОВ =====
 const TANK_TYPES={
 'T-34-85':{name:'T-34-85',class:'СТ',role:'t34',gun:'85mm',camo:[0x4b6134,0x2f4021,0x5d4930],dark:0x27341b,price:0,maxHp:900,maxSpeed:15,reverseSpeed:5,traverse:1.75,turretTraverse:1.05,hull:{w:2.8,h:1.15,d:6.1},turret:{r:1.45,h:1.05},viewRange:215,camoFactor:.24,wheels:5,wheelR:.62,gunLen:4.6,armor:{front:{thickness:45,angle:60},side:{thickness:45,angle:40},rear:{thickness:40,angle:45},turret:{thickness:90,angle:20},mantlet:{thickness:90,angle:10}}},
 'T-54':{name:'T-54',class:'СТ',role:'sovietMed',gun:'100mm',camo:[0x4b5d38,0x2d3a21,0x6b583b],dark:0x25301c,price:15000,maxHp:1050,maxSpeed:13,reverseSpeed:6,traverse:1.65,turretTraverse:1.1,hull:{w:3.0,h:1.2,d:6.4},turret:{r:1.68,h:.92},viewRange:225,camoFactor:.22,wheels:5,wheelR:.58,gunLen:5.2,armor:{front:{thickness:120,angle:60},side:{thickness:80,angle:0},rear:{thickness:45,angle:30},turret:{thickness:200,angle:45},mantlet:{thickness:200,angle:15}}},
@@ -254,7 +254,7 @@ d.position.set(u.sideX,y,z);d.rotation.set(-Math.atan2(dy,dz),0,0);d.updateMatri
 inst.instanceMatrix.needsUpdate=true;
 }
 
-// ===== ПРОЦЕДУРНАЯ МОДЕЛЬ (если нет tank.glb) =====
+// ===== ПРОЦЕДУРНАЯ МОДЕЛЬ (резерв) =====
 function buildProceduralTankModel(cfg){
 const root=new THREE.Group();
 const camoTex=makeCamoTexture(cfg.camo);
@@ -323,16 +323,104 @@ fill.position.z=.01;hpBar.add(bg,fill);hpBar.position.y=roofY+3.05;hpBar.visible
 return{root,turretGroup,barrelGroup,wheels,trackMeshes,recoil:0,hpBar,hpFill:fill,isGLB:false};
 }
 
-// ===== GLB МОДЕЛЬ С УМНЫМ ПОИСКОМ БАШНИ =====
+// ===== GLB МОДЕЛЬ С АВТОРАЗРЕЗОМ БАШНИ ИЗ ЕДИНОГО МЕША =====
 let GLB_TEMPLATE=null;
+
+function sliceMergedTurret(root, clone, box, size, center){
+const H=size.y,L=Math.max(size.x,size.z);
+let cutY=box.min.y+H*0.52;
+const meshes=[];
+clone.updateMatrixWorld(true);
+clone.traverse(o=>{if(o.isMesh)meshes.push(o)});
+if(!meshes.length)return null;
+
+// Попытка 1: отрезаем верхнюю часть (cutY)
+for(let attempt=0;attempt<2;attempt++){
+const hullPos=[],turretPos=[],hullNorm=[],turretNorm=[],hullUv=[],turretUv=[];
+let firstMat=meshes[0].material;
+let turretCount=0;
+
+for(const m of meshes){
+const rawGeo=m.geometry;
+const geo=rawGeo.index?rawGeo.toNonIndexed():rawGeo;
+const pos=geo.attributes.position;
+const norm=geo.attributes.normal;
+const uv=geo.attributes.uv;
+m.updateWorldMatrix(true,false);
+const mw=m.matrixWorld;
+const v0=new THREE.Vector3(),v1=new THREE.Vector3(),v2=new THREE.Vector3();
+const c=new THREE.Vector3();
+
+for(let i=0;i<pos.count;i+=3){
+v0.fromBufferAttribute(pos,i).applyMatrix4(mw);
+v1.fromBufferAttribute(pos,i+1).applyMatrix4(mw);
+v2.fromBufferAttribute(pos,i+2).applyMatrix4(mw);
+c.copy(v0).add(v1).add(v2).multiplyScalar(1/3);
+
+const isTurret=c.y>cutY&&Math.abs(c.x-center.x)<L*0.32&&c.z>-L*0.28;
+if(isTurret){
+turretPos.push(v0.x,v0.y,v0.z,v1.x,v1.y,v1.z,v2.x,v2.y,v2.z);
+if(norm){turretNorm.push(norm.getX(i),norm.getY(i),norm.getZ(i),norm.getX(i+1),norm.getY(i+1),norm.getZ(i+1),norm.getX(i+2),norm.getY(i+2),norm.getZ(i+2))}
+if(uv){turretUv.push(uv.getX(i),uv.getY(i),uv.getX(i+1),uv.getY(i+1),uv.getX(i+2),uv.getY(i+2))}
+turretCount++;
+}else{
+hullPos.push(v0.x,v0.y,v0.z,v1.x,v1.y,v1.z,v2.x,v2.y,v2.z);
+if(norm){hullNorm.push(norm.getX(i),norm.getY(i),norm.getZ(i),norm.getX(i+1),norm.getY(i+1),norm.getZ(i+1),norm.getX(i+2),norm.getY(i+2),norm.getZ(i+2))}
+if(uv){hullUv.push(uv.getX(i),uv.getY(i),uv.getX(i+1),uv.getY(i+1),uv.getX(i+2),uv.getY(i+2))}
+}
+}
+}
+
+if(turretCount>10){
+// Центр башни
+let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity,minY=Infinity;
+for(let i=0;i<turretPos.length;i+=3){
+const x=turretPos[i],y=turretPos[i+1],z=turretPos[i+2];
+if(x<minX)minX=x;if(x>maxX)maxX=x;if(z<minZ)minZ=z;if(z>maxZ)maxZ=z;if(y<minY)minY=y;
+}
+const tcX=(minX+maxX)/2,tcZ=(minZ+maxZ)/2;
+
+// Корпус
+const hGeo=new THREE.BufferGeometry();
+hGeo.setAttribute('position',new THREE.Float32BufferAttribute(hullPos,3));
+if(hullNorm.length===hullPos.length)hGeo.setAttribute('normal',new THREE.Float32BufferAttribute(hullNorm,3));
+if(hullUv.length/2===hullPos.length/3)hGeo.setAttribute('uv',new THREE.Float32BufferAttribute(hullUv,2));
+if(!hGeo.attributes.normal)hGeo.computeVertexNormals();
+const hullMesh=new THREE.Mesh(hGeo,firstMat);
+hullMesh.castShadow=true;hullMesh.receiveShadow=true;
+root.add(hullMesh);
+
+// Башня (сдвигаем координаты в локальный центр башни)
+for(let i=0;i<turretPos.length;i+=3){
+turretPos[i]-=tcX;
+turretPos[i+2]-=tcZ;
+}
+const tGeo=new THREE.BufferGeometry();
+tGeo.setAttribute('position',new THREE.Float32BufferAttribute(turretPos,3));
+if(turretNorm.length===turretPos.length)tGeo.setAttribute('normal',new THREE.Float32BufferAttribute(turretNorm,3));
+if(turretUv.length/2===turretPos.length/3)tGeo.setAttribute('uv',new THREE.Float32BufferAttribute(turretUv,2));
+if(!tGeo.attributes.normal)tGeo.computeVertexNormals();
+const turretMesh=new THREE.Mesh(tGeo,firstMat);
+turretMesh.castShadow=true;turretMesh.receiveShadow=true;
+
+const turretPivot=new THREE.Group();
+turretPivot.position.set(tcX,0,tcZ);
+turretPivot.add(turretMesh);
+root.add(turretPivot);
+console.log(`[GLB] Авторазрез: башня отделена (${turretCount} треугольников), ось в (${tcX.toFixed(2)}, ${tcZ.toFixed(2)})`);
+return turretPivot;
+}
+cutY=box.min.y+H*0.42; // если не вышло — пробуем ниже
+}
+return null;
+}
+
 function buildGLBTankModel(cfg,team,isPlayer){
 const root=new THREE.Group();
-const holder=new THREE.Group();
-root.add(holder);
-
 const clone=GLB_TEMPLATE.clone(true);
-holder.add(clone);
+root.add(clone);
 
+// Ориентация и масштаб
 clone.updateMatrixWorld(true);
 let box=new THREE.Box3().setFromObject(clone);
 let size=new THREE.Vector3(),center=new THREE.Vector3();
@@ -352,6 +440,28 @@ clone.position.z-=center.z;
 clone.position.y-=box.min.y;
 root.updateMatrixWorld(true);
 
+// Проверка направления ствола (должен смотреть в +Z)
+let highZ=0,highN=0;
+clone.traverse(o=>{
+if(o.isMesh){
+const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry;
+const pos=g.attributes.position;const v=new THREE.Vector3();
+o.updateWorldMatrix(true,false);
+for(let i=0;i<pos.count;i+=3){
+v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);
+if(v.y>box.max.y*.6){highZ+=v.z;highN++}
+}
+}
+});
+if(highN>0&&highZ/highN<-size.z*.05){
+clone.rotation.y+=Math.PI;
+clone.updateMatrixWorld(true);
+box.setFromObject(clone);box.getSize(size);box.getCenter(center);
+clone.position.x-=center.x;clone.position.z-=center.z;clone.position.y-=box.min.y;
+root.updateMatrixWorld(true);
+}
+
+// Цвет команды
 clone.traverse(o=>{
 if(o.isMesh){
 o.castShadow=true;o.receiveShadow=true;
@@ -368,59 +478,28 @@ else if(team==='red')m.color.lerp(new THREE.Color(0xb91c1c),0.25);
 }
 });
 
-root.updateMatrixWorld(true);
-const turretPivot=new THREE.Group();
+// Сначала пробуем найти отдельный узел башни
+let turretPivot=new THREE.Group();
 let turretFound=false;
-let allMeshes=[],namedTurret=null,namedBarrel=null;
-
+let namedTurret=null;
 clone.traverse(o=>{
 const nm=(o.name||'').toLowerCase();
 if(!namedTurret&&/turret|башн|tower/i.test(nm))namedTurret=o;
-if(!namedBarrel&&/barrel|cannon|gun|ствол|оруж/i.test(nm))namedBarrel=o;
-if(o.isMesh)allMeshes.push(o);
 });
-
-let turretMeshes=[];
 if(namedTurret&&namedTurret!==clone){
-namedTurret.traverse(o=>{if(o.isMesh)turretMeshes.push(o)});
-turretFound=turretMeshes.length>0;
-}
-if(!turretFound&&allMeshes.length>1){
-let hullMesh=allMeshes[0],maxArea=0;
-allMeshes.forEach(m=>{
-const b=new THREE.Box3().setFromObject(m);
-const s=new THREE.Vector3();b.getSize(s);
-const area=s.x*s.z;
-if(area>maxArea){maxArea=area;hullMesh=m}
-});
-const totalBox=new THREE.Box3().setFromObject(clone);
-const totalSize=new THREE.Vector3();totalBox.getSize(totalSize);
-const totalCenter=new THREE.Vector3();totalBox.getCenter(totalCenter);
-const H=totalSize.y,L=Math.max(totalSize.x,totalSize.z);
-allMeshes.forEach(m=>{
-if(m===hullMesh)return;
-const b=new THREE.Box3().setFromObject(m);
-const c=new THREE.Vector3();b.getCenter(c);
-const s=new THREE.Vector3();b.getSize(s);
-const relY=(c.y-totalBox.min.y)/H;
-const distC=Math.hypot(c.x-totalCenter.x,c.z-totalCenter.z);
-const maxDim=Math.max(s.x,s.z);
-if(relY>0.40&&maxDim<L*0.75&&distC<L*0.30){
-turretMeshes.push(m);
-}
-});
-turretFound=turretMeshes.length>0;
-}
-if(turretFound){
-const tb=new THREE.Box3();
-turretMeshes.forEach(m=>tb.expandByObject(m));
+const tb=new THREE.Box3().setFromObject(namedTurret);
 const tc=new THREE.Vector3();tb.getCenter(tc);
 turretPivot.position.set(tc.x,0,tc.z);
-root.add(turretPivot);
-root.updateMatrixWorld(true);
-turretMeshes.forEach(m=>{turretPivot.attach(m)});
+root.add(turretPivot);root.updateMatrixWorld(true);
+turretPivot.attach(namedTurret);
+turretFound=true;
+console.log('[GLB] Башня найдена по имени:',namedTurret.name);
 }else{
-console.warn('[GLB] Башня не найдена как отдельный объект! Модель tank.glb склеена в один меш.');
+// Авторазрез единого меша
+clone.visible=false;
+const slicedPivot=sliceMergedTurret(root,clone,box,size,center);
+if(slicedPivot){turretPivot=slicedPivot;turretFound=true}
+else{clone.visible=true;console.warn('[GLB] Не удалось отделить башню — модель остаётся цельной.')}
 }
 
 const ring=new THREE.Mesh(
